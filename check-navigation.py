@@ -36,7 +36,8 @@ def validate(root, packaged):
                 errors.append(f'Linked target absent from ZIP: {name} -> {target}')
     guide = root / 'docs/navigation.md'
     if guide.is_file():
-        references = set(re.findall(r'[\w.-]+', guide.read_text()))
+        rows = (line for line in guide.read_text().splitlines() if line.lstrip().startswith('|'))
+        references = set(re.findall(r'[\w.-]+', ' '.join(rows)))
         for test in sorted(root.glob('test-*')):
             if test.is_file() and test.suffix in ('.cjs', '.py') and test.name not in references:
                 errors.append(f'Missing test reference in docs/navigation.md: {test.name}')
