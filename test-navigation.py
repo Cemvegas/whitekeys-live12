@@ -33,6 +33,11 @@ class NavigationTests(unittest.TestCase):
         (self.clone / 'docs/navigation.md').unlink()
         self.assert_failure('Missing docs/navigation.md')
 
+    def test_missing_test_reference_fails(self):
+        guide = self.clone / 'docs/navigation.md'
+        guide.write_text(guide.read_text().replace('test-state.cjs', 'test-state.cjs.old'))
+        self.assert_failure('Missing test reference in docs/navigation.md: test-state.cjs')
+
     def test_broken_link_fails(self):
         with (self.clone / 'AGENTS.md').open('a') as doc:
             doc.write('\n[Missing guide](docs/missing.md)\n')

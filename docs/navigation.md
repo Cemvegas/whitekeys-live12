@@ -1,6 +1,11 @@
 # Source navigation
 
-Start here to locate implementation and its regression checks. Run commands from the source checkout; [workspace and packaging layout](../PROJECT-LAYOUT.md) explains delivery paths.
+## Which device should I use?
+
+- **Play in Ableton Live** with `outputs/standalone/WhiteKeys Live 12.amxd`. It embeds all five scripts. From a fresh checkout, follow the [standalone build instructions](../PROJECT-LAYOUT.md#commands) to generate it.
+- **Develop or debug** with the root [WhiteKeys Live 12.amxd](../WhiteKeys%20Live%2012.amxd) or its development ZIP copy. Keep the five `whitekeys-*.js` files beside this device. Edit the [Max patch](../WhiteKeys%20Live%2012.maxpat) and follow the [rebuild steps](../PROJECT-LAYOUT.md#commands) before packaging.
+
+## Where do I change and test a feature?
 
 | Task | Implementation | Focused check |
 | --- | --- | --- |
@@ -10,10 +15,12 @@ Start here to locate implementation and its regression checks. Run commands from
 | Live scale observation | [whitekeys-api.js](../whitekeys-api.js) | `node test-midi.cjs` (LiveAPI boundary simulation); native behavior needs Live acceptance |
 | Keyboard drawing and input | [whitekeys-keyboard.js](../whitekeys-keyboard.js) | `node test-midi.cjs` (click/message and graphics simulation); native rendering needs Live acceptance |
 | Model-to-MIDI sharing | [whitekeys-state.js](../whitekeys-state.js) | `node test-sharing.cjs` |
+| Native panel controls and MIDI output | [Panel routing](../WhiteKeys%20Live%2012.maxpat) → [state](../whitekeys-state.js) → [MIDI](../whitekeys-midi.js) | `node test-ui.cjs` (simulated control changes) |
+| Standalone packaging and embedded scripts | [Packager](../package-development.py) and [build instructions](../PROJECT-LAYOUT.md#commands) | `python3 test-packaging.py` |
 | Device wiring and AMXD container | [editable patch](../WhiteKeys%20Live%2012.maxpat), [builder](../build-amxd.py), [packager](../package-development.py) | `python3 package-development.py --check`, `python3 test-packaging.py` |
 | Navigation and domain documents | [navigation check](../check-navigation.py) | `python3 check-navigation.py`, `python3 test-navigation.py` |
 
-[sharing-test-fixture.cjs](../sharing-test-fixture.cjs) is the shared adapter/model/MIDI test harness. Keep the five production JS files adjacent to the AMXD and tests beside source for relative fixtures.
+[sharing-test-fixture.cjs](../sharing-test-fixture.cjs) is the shared adapter/model/MIDI test harness. Keep tests beside source for relative fixtures. List each root `test-*.cjs` and `test-*.py` file in this table.
 
 ## Current contracts
 

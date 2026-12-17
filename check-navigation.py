@@ -34,6 +34,12 @@ def validate(root, packaged):
                 errors.append(f'Broken or external source target: {name} -> {target}')
             elif resolved.relative_to(root.resolve()).as_posix() not in packaged:
                 errors.append(f'Linked target absent from ZIP: {name} -> {target}')
+    guide = root / 'docs/navigation.md'
+    if guide.is_file():
+        references = set(re.findall(r'[\w.-]+', guide.read_text()))
+        for test in sorted(root.glob('test-*')):
+            if test.is_file() and test.suffix in ('.cjs', '.py') and test.name not in references:
+                errors.append(f'Missing test reference in docs/navigation.md: {test.name}')
     return errors
 
 
