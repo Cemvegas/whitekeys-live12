@@ -48,6 +48,13 @@ class NavigationTests(unittest.TestCase):
                 guide.write_text(incomplete + '\n\n' + example + '\n')
                 self.assert_failure('Missing test reference in docs/navigation.md: test-ui.cjs')
 
+    def test_fenced_copy_before_feature_table_does_not_count(self):
+        guide = self.clone / 'docs/navigation.md'
+        original = guide.read_text()
+        guide.write_text('```markdown\n' + original + '\n```\n\n'
+                         + original.replace('test-ui.cjs', 'missing'))
+        self.assert_failure('Missing test reference in docs/navigation.md: test-ui.cjs')
+
     def test_broken_link_fails(self):
         with (self.clone / 'AGENTS.md').open('a') as doc:
             doc.write('\n[Missing guide](docs/missing.md)\n')

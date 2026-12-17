@@ -11,12 +11,25 @@ DOCUMENTS = ('AGENTS.md', 'PROJECT-LAYOUT.md', 'docs/navigation.md',
              'docs/production-sharing.md', 'docs/specs/automatic-identity-resolution.md')
 
 
+def outside_fences(markdown):
+    fence = None
+    for line in markdown.splitlines():
+        if fence:
+            if re.fullmatch(r' {0,3}' + fence[0] + '{%d,}[ \\t]*' % len(fence), line):
+                fence = None
+        elif opening := re.match(r' {0,3}(`{3,}|~{3,})', line):
+            fence = opening.group(1)
+            yield ''
+        else:
+            yield line
+
+
 def feature_table_references(markdown):
     table = re.search(
         r'^## Where do I change and test a feature\?[ \t]*\n(?:[ \t]*\n)*'
         r'\| *Task *\| *Implementation *\| *Focused check *\| *\n'
         r'(?:\| *:?-+:? *){3}\| *\n'
-        r'((?:^\|[^\n]*(?:\n|$))+)', markdown, re.MULTILINE)
+        r'((?:^\|[^\n]*(?:\n|$))+)', '\n'.join(outside_fences(markdown)), re.MULTILINE)
     return set(re.findall(r'[\w.-]+', table.group(1))) if table else set()
 
 
