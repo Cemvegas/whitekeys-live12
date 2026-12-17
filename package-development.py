@@ -1,19 +1,22 @@
-"""Reproducible development ZIP; Python 3.9+ standard library, no host interaction.
-Commit the source first. --check validates the editable patch and AMXD in place.
+"""Build a standalone MIDI effect or a reproducible development ZIP with Python 3.9+.
+The ZIP requires committed sources. --check validates the editable patch and AMXD.
 """
 import argparse
+from copy import deepcopy
 import hashlib
 import json
 from pathlib import Path
 import struct
 import subprocess
+import tempfile
 import zipfile
 import shutil
 from datetime import datetime, timezone
 
 ROOT = Path(__file__).resolve().parent
+DEVICE = 'WhiteKeys Live 12.amxd'
 JS = {'whitekeys-api.js', 'whitekeys-midi.js', 'whitekeys-state.js', 'whitekeys-keyboard.js', 'whitekeys-sharing.js'}
-REQUIRED = JS | {'WhiteKeys Live 12.maxpat', 'WhiteKeys Live 12.amxd',
+REQUIRED = JS | {'WhiteKeys Live 12.maxpat', DEVICE,
                  'test-midi.cjs', 'test-state.cjs', 'test-sharing.cjs', 'test-sharing-adapter.cjs', 'test-sharing-performance.cjs', 'test-auto-identity.cjs', 'sharing-test-fixture.cjs', 'test-ui.cjs', 'test-persistence.py', 'build-amxd.py',
                  'package-development.py', 'check.py', 'test-packaging.py', 'PROJECT-LAYOUT.md', 'AGENTS.md', 'KURULUM-VE-TEST.md', 'HOST-SONUC-FORMU.md',
                  'docs/production-sharing.md', 'docs/specs/automatic-identity-resolution.md',
@@ -34,7 +37,7 @@ def integrity():
         if not (ROOT / name).is_file():
             raise ValueError('Missing dependency/source: ' + name)
     patch = json.loads((ROOT / 'WhiteKeys Live 12.maxpat').read_text())
-    amxd = (ROOT / 'WhiteKeys Live 12.amxd').read_bytes()
+    amxd = (ROOT / DEVICE).read_bytes()
     if len(amxd) < 33 or amxd[:28] != (b'ampf' + struct.pack('<I', 4) + b'mmmmmeta' + struct.pack('<II', 4, 0) + b'ptch'):
         raise ValueError('Invalid AMXD container header')
     if struct.unpack('<I', amxd[28:32])[0] != len(amxd) - 32 or amxd[-1:] != b'\0':
@@ -94,6 +97,53 @@ def integrity():
     if boxes['store'].get('saved_object_attributes', {}).get('parameter_enable') != 1 or attrs['parameter_type'] != 3 or attrs['parameter_invisible'] != 1 or 'store' not in p['parameters']:
         raise ValueError('Enabled Stored Only blob parameter missing')
     print('Integrity OK: AMXD JSON equals maxpat; five local JS; routing; Stored Only per-device blob')
+    return patch
+
+
+def chunk(tag, data):
+    """Max collective chunks count the eight-byte header in the big-endian size."""
+    return tag + struct.pack('>I', 8 + len(data)) + data
+
+
+def frozen_device(patch):
+    """Bundle the main patch and its scripts in a frozen Max collective."""
+    patch = deepcopy(patch)
+    project = patch['patcher']['project']
+    project['readonly'] = 1
+    project['contents']['code'] = {script: {'kind': 'javascript', 'local': 1} for script in sorted(JS)}
+    main = (json.dumps(patch, ensure_ascii=False, indent=2) + '\n\0').encode()
+    files = [(DEVICE, b'JSON', main, 0x11)]
+    files.extend((script, b'TEXT', (ROOT / script).read_bytes(), 0) for script in sorted(JS))
+
+    data = bytearray()
+    entries = bytearray()
+    for filename, kind, content, flags in files:
+        # Offsets start at mx@c. Null-terminated names are padded to four bytes.
+        encoded = filename.encode() + b'\0'
+        encoded += bytes(-len(encoded) % 4)
+        entry = chunk(b'type', kind) + chunk(b'fnam', encoded)
+        entry += chunk(b'sz32', struct.pack('>I', len(content)))
+        entry += chunk(b'of32', struct.pack('>I', 16 + len(data)))
+        entry += chunk(b'vers', bytes(4))
+        entry += chunk(b'flag', struct.pack('>I', flags))
+        entry += chunk(b'mdat', struct.pack('>I', project['modificationdate']))
+        entries.extend(chunk(b'dire', entry))
+        data.extend(content)
+
+    collective = struct.pack('>4sIQ', b'mx@c', 16, 16 + len(data)) + data + chunk(b'dlst', entries)
+    header = struct.pack('<4sI4s4sII4sI', b'ampf', 4, b'mmmm', b'meta', 4, 7, b'ptch', len(collective))
+    return header + collective
+
+
+def publish_standalone(patch):
+    device = frozen_device(patch)
+    output = ROOT / 'outputs' / 'standalone' / DEVICE
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=output.parent) as staging:
+        candidate = Path(staging) / DEVICE
+        candidate.write_bytes(device)
+        candidate.replace(output)
+    print('Standalone device:', output)
 
 
 def package(output):
@@ -142,10 +192,10 @@ def publish_current():
         with zipfile.ZipFile(output) as bundle:
             manifest = json.loads(bundle.read('WhiteKeysLive12/MANIFEST.json'))
             install = staging
-            for name in sorted(JS | {'WhiteKeys Live 12.amxd'}):
+            for name in sorted(JS | {DEVICE}):
                 (install / name).write_bytes(bundle.read('WhiteKeysLive12/' + name))
         manifest['package'] = 'WhiteKeysLive12-development.zip'
-        manifest['installation'] = 'WhiteKeys Live 12.amxd'
+        manifest['installation'] = DEVICE
         manifest['package_sha256'] = hashlib.sha256(output.read_bytes()).hexdigest()
         (staging / 'MANIFEST.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n')
         if current.exists():
@@ -168,14 +218,16 @@ def publish_current():
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--check', action='store_true')
-    parser.add_argument('--output', type=Path)
-    parser.add_argument('--current', action='store_true', help='Publish current/ and archive its previous contents')
+    destination = parser.add_mutually_exclusive_group()
+    destination.add_argument('--output', type=Path)
+    destination.add_argument('--current', action='store_true', help='Publish current/ and archive its previous contents')
+    destination.add_argument('--standalone', action='store_true', help='Embed the patch and scripts in one AMXD under outputs/standalone/')
     args = parser.parse_args()
-    if args.current and args.output:
-        parser.error('Choose --current or --output')
-    if not args.check and args.output is None and not args.current:
-        parser.error('Use --check or --output /absolute/chat/outputs/package.zip')
-    integrity()
+    if not any(vars(args).values()):
+        parser.error('Use --check, --standalone, --current or --output PATH')
+    patch = integrity()
+    if args.standalone:
+        publish_standalone(patch)
     if args.output:
         package(args.output)
     if args.current:

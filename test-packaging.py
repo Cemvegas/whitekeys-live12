@@ -2,6 +2,7 @@
 import importlib.util
 import json
 from pathlib import Path
+import struct
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -11,7 +12,60 @@ spec = importlib.util.spec_from_file_location('packaging', Path(__file__).with_n
 packaging = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(packaging)
 
+
+def chunks(data):
+    while data:
+        tag, size = struct.unpack_from('>4sI', data)
+        if not 8 <= size <= len(data):
+            raise ValueError('Invalid Max chunk size')
+        yield tag, data[8:size]
+        data = data[size:]
+
+
 class PublicationTests(unittest.TestCase):
+    def test_standalone_contains_the_patch_and_each_production_script(self):
+        source = packaging.ROOT
+        editable = json.loads((source / 'WhiteKeys Live 12.maxpat').read_bytes())
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name in packaging.JS:
+                (root / name).write_bytes((source / name).read_bytes())
+            with patch.object(packaging, 'ROOT', root):
+                packaging.publish_standalone(editable)
+            output = root / 'outputs' / 'standalone'
+            self.assertEqual(list(output.iterdir()), [output / packaging.DEVICE])
+            device = (output / packaging.DEVICE).read_bytes()
+
+        self.assertEqual(struct.unpack_from('<4sI4s4sII4sI', device),
+                         (b'ampf', 4, b'mmmm', b'meta', 4, 7, b'ptch', len(device) - 32))
+        payload = device[32:]
+        magic, offset, directory = struct.unpack_from('>4sIQ', payload)
+        self.assertEqual((magic, offset), (b'mx@c', 16))
+        [(tag, entries)] = chunks(payload[directory:])
+        self.assertEqual(tag, b'dlst')
+        files = {}
+        for tag, entry in chunks(entries):
+            self.assertEqual(tag, b'dire')
+            fields = dict(chunks(entry))
+            name = fields[b'fnam'].rstrip(b'\0').decode()
+            self.assertNotIn(name, files)
+            self.assertEqual(int.from_bytes(fields[b'of32'], 'big'), offset)
+            size = int.from_bytes(fields[b'sz32'], 'big')
+            files[name] = payload[offset:offset + size]
+            offset += size
+            expected = (b'JSON', 0x11) if name == packaging.DEVICE else (b'TEXT', 0)
+            self.assertEqual((fields[b'type'], int.from_bytes(fields[b'flag'], 'big')), expected)
+        self.assertEqual(offset, directory)
+        main = files.pop(packaging.DEVICE)
+        self.assertTrue(main.endswith(b'\0'))
+        frozen = json.loads(main[:-1])
+        project = frozen['patcher']['project']
+        self.assertEqual(project['readonly'], 1)
+        self.assertEqual(set(project['contents']['code']), packaging.JS)
+        self.assertEqual(frozen['patcher']['boxes'], editable['patcher']['boxes'])
+        self.assertEqual(frozen['patcher']['lines'], editable['patcher']['lines'])
+        self.assertEqual(files, {name: (source / name).read_bytes() for name in packaging.JS})
+
     def test_current_installation_belongs_to_project_root(self):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / 'project'

@@ -3,7 +3,7 @@
 **DEVELOPMENT — kullanıcı tarafından daraltılan Live kabul kapsamı tamamlandı (#22).** İstisnalar ve kullanıcı sonuçları [kabul formunda](HOST-SONUC-FORMU.md). Local, Follow Live ve aynı Set içindeki WhiteKeys Host/Follower paylaşımı uygulanmıştır. Kimlik çakışması otomatik çözülür; manuel aday seçimi yoktur. #19 teşhis kabulü bu üretim sürümünün gerçek Live kabulünün yerine geçmez. Paylaşım adımları ve otomatik test kapsamı: [Üretim paylaşımı](docs/production-sharing.md).
 ## Kurulum
 
-1. ZIP'i yeni, kalıcı bir klasöre açın. AMXD ve beş `whitekeys-*.js` dosyası yan yana kalsın. Düzenlenebilir maxpat, testler ve derleme/paketleme scriptleri pakettedir.
+1. Tek dosyalık sürüm için `outputs/standalone/WhiteKeys Live 12.amxd` dosyasını kalıcı bir klasöre kopyalayın. Beş betik dosyanın içindedir. Geliştirme ZIP'ini kullanıyorsanız arşivi açın ve içindeki AMXD ile beş `whitekeys-*.js` dosyasını bir arada tutun.
 2. Live 12 Suite veya Max for Live lisanslı Live 12 Standard ile ayrı test Set'i açın. Eski müzik Set'inin kopyasını kullanın; cihazı enstrümandan önce yerleştirin, Monitor In veya arm açın.
 3. Test ederken MIDI girişini ve Post FX çıkışını kaydedin. MIDI kanalı ve release velocity için ham mesaj kaydı kullanın; piyano rollü tek başına yeterli kanıt değildir.
 

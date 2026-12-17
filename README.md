@@ -9,6 +9,10 @@ Play scale degrees from the white keys of your MIDI keyboard. WhiteKeys is a Max
 
 ## Download and install
 
+**Single-file device.** Drag the frozen `WhiteKeys Live 12.amxd` from `outputs/standalone/` onto a MIDI track before an instrument. All five scripts are embedded. To build this file from a source checkout, run `python3 package-development.py --standalone`.
+
+### Development ZIP
+
 **Development version.** The device package is publicly available from the separate [WhiteKeys downloads repository](https://github.com/Cemvegas/whitekeys-downloads). The source code and development history are available in this repository.
 
 1. [Download the device ZIP](https://github.com/Cemvegas/whitekeys-downloads/releases/download/development-20261012-e1c9a6e/WhiteKeysLive12-development-20261012-e1c9a6e.zip). Choose the named device ZIP, not GitHub's automatic source archive.
@@ -16,7 +20,7 @@ Play scale degrees from the white keys of your MIDI keyboard. WhiteKeys is a Max
 3. Open Ableton Live 12 with Max for Live available. Start with a new Set or a copy of an existing Set.
 4. Drag `WhiteKeys Live 12.amxd` onto a MIDI track **before an instrument**. Arm the track, or set monitoring to **In**, and select your MIDI input.
 
-The device needs these adjacent scripts:
+The editable version in the ZIP uses these files together.
 
 ```text
 WhiteKeys Live 12.amxd
@@ -82,7 +86,7 @@ Black Keys Behavior, Audition and Panic are local to each device. Held notes kee
 
 ## Troubleshooting and feedback
 
-- **No sound:** check the MIDI input, arm/monitor setting, instrument, and that WhiteKeys is before the instrument. Keep the AMXD and its five scripts together.
+- **No sound** — Check the MIDI input, arm/monitor setting, instrument, and that WhiteKeys is before the instrument. For the development ZIP, keep the AMXD and its five scripts together.
 - **Waiting for Host:** enable Host on a WhiteKeys device in the same Set.
 - **Host conflict:** click Host on the device that should share the scale.
 - **Live unavailable:** Live's scale information is not ready; the last valid scale is retained.

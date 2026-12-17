@@ -10,6 +10,7 @@
 | `docs/` | Technical references, specifications and diagnostic evidence |
 | `work/<issue>/` | Active experiments with an issue, purpose and completion condition |
 | `current/` | Current development ZIP, installation and `MANIFEST.json` |
+| `outputs/standalone/` | Single frozen AMXD with all five scripts embedded |
 | `outputs/* Project/` | Live acceptance Sets, retained at their existing paths |
 | `archive/` | Historical packages, experiments and migration backups |
 
@@ -20,10 +21,11 @@
 From the project root:
 
 - `python3 check.py` runs all production and navigation checks. CI runs the same command.
+- `python3 package-development.py --standalone` builds `outputs/standalone/WhiteKeys Live 12.amxd` from the current sources. Rebuild after script changes. After editing the maxpat, run `python3 build-amxd.py` first to synchronize the editable AMXD.
 - `python3 package-development.py --current` publishes `current/` after source changes have been committed, archiving the previous installation under `archive/`.
 - `--output /absolute/path/package.zip` creates a separate explicitly requested artifact. Inside the project, use `outputs/` or the current delivery directories.
 
-Keep the AMXD and its five JavaScript files adjacent. Tests stay beside source for existing relative fixtures. The ZIP uses the product name `WhiteKeysLive12/` as its portable installation folder; this is not another Git repository.
+Keep the editable AMXD and its five JavaScript files adjacent in the source checkout and development ZIP. The frozen AMXD can be moved on its own. Tests stay beside source for existing relative fixtures. The ZIP uses the product name `WhiteKeysLive12/` as its portable installation folder.
 
 ## Retention and session completion
 
