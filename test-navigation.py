@@ -39,6 +39,15 @@ class NavigationTests(unittest.TestCase):
                          + '\nHistorical note: test-state.cjs\n')
         self.assert_failure('Missing test reference in docs/navigation.md: test-state.cjs')
 
+    def test_references_outside_feature_table_do_not_count(self):
+        guide = self.clone / 'docs/navigation.md'
+        incomplete = guide.read_text().replace('test-ui.cjs', 'missing')
+        for example in ('| Archive |\n| --- |\n| test-ui.cjs |',
+                        '```\n| test-ui.cjs |\n```'):
+            with self.subTest(example=example):
+                guide.write_text(incomplete + '\n\n' + example + '\n')
+                self.assert_failure('Missing test reference in docs/navigation.md: test-ui.cjs')
+
     def test_broken_link_fails(self):
         with (self.clone / 'AGENTS.md').open('a') as doc:
             doc.write('\n[Missing guide](docs/missing.md)\n')

@@ -11,6 +11,15 @@ DOCUMENTS = ('AGENTS.md', 'PROJECT-LAYOUT.md', 'docs/navigation.md',
              'docs/production-sharing.md', 'docs/specs/automatic-identity-resolution.md')
 
 
+def feature_table_references(markdown):
+    table = re.search(
+        r'^## Where do I change and test a feature\?[ \t]*\n(?:[ \t]*\n)*'
+        r'\| *Task *\| *Implementation *\| *Focused check *\| *\n'
+        r'(?:\| *:?-+:? *){3}\| *\n'
+        r'((?:^\|[^\n]*(?:\n|$))+)', markdown, re.MULTILINE)
+    return set(re.findall(r'[\w.-]+', table.group(1))) if table else set()
+
+
 def validate(root, packaged):
     errors = []
     required = set(DOCUMENTS) | {'GLOSSARY.md', 'check-navigation.py', 'test-navigation.py'}
@@ -36,8 +45,7 @@ def validate(root, packaged):
                 errors.append(f'Linked target absent from ZIP: {name} -> {target}')
     guide = root / 'docs/navigation.md'
     if guide.is_file():
-        rows = (line for line in guide.read_text().splitlines() if line.lstrip().startswith('|'))
-        references = set(re.findall(r'[\w.-]+', ' '.join(rows)))
+        references = feature_table_references(guide.read_text())
         for test in sorted(root.glob('test-*')):
             if test.is_file() and test.suffix in ('.cjs', '.py') and test.name not in references:
                 errors.append(f'Missing test reference in docs/navigation.md: {test.name}')
