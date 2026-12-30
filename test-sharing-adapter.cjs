@@ -51,3 +51,18 @@ const masterCopy=make(2200,record('nested-collision',1,2),{parent:20}),returnCop
 masterCopy.transport.init();returnCopy.transport.init();orderedFollow.transport.init();rackCopy.transport.init();run(15);
 assert.equal(rackCopy.state.getvalueof()[1],'nested-collision');assert.equal(rackCopy.state.getvalueof()[4],1);assert.notEqual(masterCopy.state.getvalueof()[1],'nested-collision');assert.notEqual(returnCopy.state.getvalueof()[1],'nested-collision');assert.equal(masterCopy.state.getvalueof()[4],0);assert.equal(returnCopy.state.getvalueof()[4],0);assert.deepEqual(orderedFollow.note(),[144,69,90,128,69,23]);
 console.log('Cold identity resolution retains native Rack/return/master order passed');
+
+reset();
+const fastHost=make(1700,record('fast-host',1,7));
+fastHost.transport.init();
+const fastFollower=make(1701,record('fast-follower',0));
+fastFollower.transport.init();
+function pollPair(){fastHost.transport.pollOnce();fastFollower.transport.pollOnce();}
+pollPair();
+fastFollower.state.sourceselect(2);
+pollPair();
+assert.deepEqual(fastFollower.note(),[144,67,90,128,67,23]);
+fastHost.state.rootselect(9);
+pollPair();
+assert.deepEqual(fastFollower.note(),[144,69,90,128,69,23]);
+console.log('Scheduled Host updates reach Follow between native discovery passes');

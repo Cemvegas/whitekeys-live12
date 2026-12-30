@@ -30,7 +30,15 @@ function pathApi(path){
     var handle=new LiveAPI(null,path);nativeApis[path]=handle;return handle;
 }
 function api(id){var path='id '+id,handle=nativeApis[path];nativeSeen[path]=1;if(handle&&Number(handle.id)===Number(id))return handle;if(handle){try{handle.id=0;}catch(e){}delete nativeApis[path];}return pathApi(path);}
-function parameterName(id){var handle=api(id),key='id '+id,cached=parameterNames[key];if(cached&&cached.handle===handle)return cached.name;var name=handle.get('name').join(' ');parameterNames[key]={handle:handle,name:name};return name;}
+function parameterName(id){
+    // The current device's parameters list already supplied this live ID.
+    // Avoid a native handle.id round trip per unchanged plug-in parameter.
+    var key='id '+id,cached=parameterNames[key];
+    if(cached&&cached.handle===nativeApis[key]){nativeSeen[key]=1;return cached.name;}
+    var handle=api(id),name=handle.get('name').join(' ');
+    parameterNames[key]={handle:handle,name:name};
+    return name;
+}
 function pruneNativeApis(){for(var path in nativeApis)if(path.indexOf('id ')===0&&!nativeSeen[path]){try{nativeApis[path].id=0;}catch(e){}delete nativeApis[path];delete parameterNames[path];}}
 
 
@@ -50,7 +58,7 @@ function location(d){
     return names[0];
 }
 function init(){
-    dispose();session=uid();transportEpoch=uid();lastResolution='';poll=new Task(tick,this);
+    dispose();session=uid();transportEpoch=uid();lastResolution='';poll=new Task(scheduledTick,this);
     try{
         var song=pathApi('live_set'),d=pathApi('this_device'),masterApi=pathApi('live_set master_track mixer_device volume');master=Number(masterApi.id);anchor=-1;
         if(!Number(song.id)||!Number(d.id)||!master)throw new Error('Live not ready');
@@ -152,13 +160,27 @@ function advanceIdentity(table,s){
     return own;
 }
 
-function tick(){
+// Keep Host updates at 100 ms, but bound full Set traversal to once per
+// two seconds while idle. Explicit Host actions still verify membership.
+var discoveryCountdown=0;
+function scheduledTick(){tick(true);}
+function tick(scheduled){
     try{
-        nativeSeen={};
         if(!runtime){init();return;}
-        var song=pathApi('live_set');if(!Number(song.id)||scope.split(':')[0]!==String(song.id))throw new Error('Set changed');
-        label=location(api(runtime));
-        topology=census(song);pruneNativeApis();if(!record||anchor<0)return;var table=read(),s=table[scope];
+        var table=read(),s=table[scope];
+        var discover=scheduled!==true||--discoveryCountdown<=0;
+        // A newly registered peer must never be pruned using an old census.
+        if(!discover&&s)for(var peer in s.entries)if(topology.indexOf(peer)<0){discover=true;break;}
+        if(discover){
+            nativeSeen={};
+            var song=pathApi('live_set'),songId=Number(song.id);
+            if(!songId||scope.split(':')[0]!==String(songId))throw new Error('Set changed');
+            label=location(api(runtime));
+            topology=census(song);
+            pruneNativeApis();
+            discoveryCountdown=20;
+        }
+        if(!record||anchor<0)return;
         if(!s){s={set:foreign?'':(record&&record[2]!=='unresolved'?record[2]:uid()),entries:{},transactions:{}};table[scope]=s;}
         if(!s.set&&!foreign)s.set=record[2]!=='unresolved'?record[2]:uid();
         if(foreign||(record[2]!=='unresolved'&&record[2]!==s.set)){
@@ -195,7 +217,7 @@ function tick(){
         if(selected)send('sharingsnapshot',JSON.stringify({set:s.set,id:selected.record[1],session:selected.epoch,revision:selected.revision,root:selected.record[8],mask:selected.record[9],name:selected.record[10]}));
 
         automaticIdentity(s);
-    }catch(e){send('sharingdirectory','[]');post('WhiteKeys sharing unavailable: '+e.message+'\n');}
+    }catch(e){discoveryCountdown=0;send('sharingdirectory','[]');post('WhiteKeys sharing unavailable: '+e.message+'\n');}
 }
 function dispose(){for(var path in nativeApis){try{nativeApis[path].id=0;}catch(e){}}nativeApis={};nativeSeen={};parameterNames={};lastMessages={};if(poll){poll.cancel();poll=null;}if(scope&&runtime){var table=read();if(table[scope]){delete table[scope].entries[runtime];if(!Object.keys(table[scope].entries).length)delete table[scope];write(table);}}runtime='';nativeReady=false;}
 function notifydeleted(){dispose();}
