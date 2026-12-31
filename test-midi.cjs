@@ -529,15 +529,23 @@ function outputs(d){return d.paint().labels.filter(l=>l.size===17).map(l=>l.text
  d.midi.feed([147,76,94]);
  eq(d.midi.take(),[147,84,94]);
  eq(outputs(d),['G','A','C','D','F','G','A']);
- eq(d.ui.key_status,'Key E → C↑ · Degree 5');
+ eq(d.ui.key_status,'Key E → C · Degree 5');
  eq(d.ui.root_status,'Root +1 oct  F → D↑');
  eq(d.paint().labels.filter(l=>l.text==='↑'&&l.x>166&&l.x<190).length,1);
  d.midi.feed([147,76,0]);
  eq(d.midi.take(),[147,84,0]);
  auditionAt(d,133,79,84);
  auditionAt(d,180,79,86);
- d.midi.feed([131,64,39,147,52,86]);
- eq(d.midi.take(),[131,67,39,147,50,86]);
+ eq(d.ui.key_status,'Key F → D↑ · Degree 1');
+ // Below MIDI 60, the arrow still identifies the next Root relative to the last white input.
+ d.midi.feed([131,64,39,147,48,82,131,48,29]);
+ eq(d.midi.take(),[131,67,39,147,45,82,131,45,29]);
+ eq(d.ui.root_status,'Root +1 oct  E → D↑');
+ eq(d.paint().labels.filter(l=>l.text==='↑'&&l.x>119&&l.x<142).length,1);
+ auditionAt(d,133,79,50);
+ eq(d.ui.key_status,'Key E → D↑ · Degree 1');
+ d.midi.feed([147,52,86]);
+ eq(d.midi.take(),[147,50,86]);
  eq(d.ui.key_status,'Key E → D · Degree 1');
  eq(d.ui.root_status,'Root  C3 (60) → D↑');
  eq(d.paint().labels.some(l=>l.text==='↑'),false);
@@ -561,7 +569,7 @@ function outputs(d){return d.paint().labels.filter(l=>l.size===17).map(l=>l.text
  eq(d.ui.source_status,'Live unavailable');
  eq(d.ui.status_label,'Playing: D Minor Pentatonic (5 notes)');
  eq(outputs(d),['G','A','C','D','F','G','A']);
- eq(d.ui.key_status,'Key E → C↑ · Degree 5');
+ eq(d.ui.key_status,'Key E → C · Degree 5');
  eq(d.ui.root_status,'Root +1 oct  F → D↑');
  d.midi.feed([129,76,28,128,61,37,144,49,88,49,0]);
  eq(d.midi.take(),[129,76,28,128,61,37]);
@@ -722,7 +730,7 @@ function editLights(d){
  eq(d.ui.source_status,'Following Bass');
  eq(d.ui.status_label,'Playing: C Minor (7 notes)');
  eq(outputs(d),['C','D','Eb','F','G','Ab','Bb']);
- eq(d.ui.key_status,'Key E → Eb↑ · Degree 3');eq(playLights(d),['E']);
+ eq(d.ui.key_status,'Key E → Eb · Degree 3');eq(playLights(d),['E']);
  d.select('edit');eq(editLights(d),['C']);
  d.midi.feed([147,76,97,131,76,37]);eq(d.midi.take(),[147,75,97,131,84,37]);
  eq(editLights(d),['Eb']);d.select('play');eq(playLights(d),['E']);

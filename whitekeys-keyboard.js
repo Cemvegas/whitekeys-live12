@@ -11,6 +11,7 @@ function keymap(n,nextRoot){
     base=Number(n);upper=Number(nextRoot);
     outputs=Array.prototype.slice.call(arguments,2);
 }
+function isUpperRoot(pc){return base+pc===upper;}
 function selectedText(){
     if(selected<0)return 'Select a key';
     var out=outputs[selected],name=pitchNames[selected],start='Key '+name+' → ';
@@ -20,9 +21,7 @@ function selectedText(){
     if(out<0)return start+'— · Out of range';
     var degree=1,interval=(out-root+12)%12;
     for(var i=0;i<interval;i++)if(membership&(1<<i))degree++;
-    var octave=Math.floor((out-60-root)/12);
-    var shift=octave>1?'↑'+octave:(octave===1?'↑':'');
-    return start+pitchNames[out%12]+shift+' · Degree '+degree;
+    return start+pitchNames[out%12]+(isUpperRoot(selected)?'↑':'')+' · Degree '+degree;
 }
 function readout(){
     var hint='No upper root';
@@ -100,7 +99,7 @@ function face(x,y,w,h){
     mgraphics.rectangle_rounded(x,y,w,h,3,3);mgraphics.fill();
 }
 function whiteKey(pc,x,w,h,paints){
-    var mid=x+w/2,out=outputs[pc],isRoot=out>=0&&out%12===root,arrow=base+pc===upper;
+    var mid=x+w/2,out=outputs[pc],isRoot=out>=0&&out%12===root,arrow=isUpperRoot(pc);
     var on=inputLit(pc),cap=h-(on?4:6);
     color(on?[.69,.47,.17]:isRoot?[.30,.62,.50]:[.66,.66,.62]);face(x,1,w,h-2);
     mgraphics.set_source(on?paints.amber:isRoot?paints.mint:paints.ivory);face(x,1,w,cap);
