@@ -47,3 +47,18 @@ Bu karar yalnızca ekrandaki giriş oktavıyla ilgiliydi. [`Cemvegas/whitekeys-l
 | Mi (52) | 48–59 | Re (50) | Mi (52) → Re (50) |
 | Mi (64) | 60–71 | Sol (67) | La (69) → Re (74) |
 | Mi (76) | 72–83 | Do (84) | Fa (77) → Re (86) |
+
+<a id="ikinci-asama"></a>
+
+## 2026-12-31 · Onaylanan geliştirme ve test sırası
+
+Kullanıcı WhiteKeys EA görüşmesinde [ikinci aşamanın kapsamını](https://github.com/Cemvegas/whitekeys-live12/issues/29), cihazın Play görünümünde açılmasını, aşağıdaki dört işi ve testleri onayladı. GitHub’da yayımlanmasını ve geliştirmenin başlamasını istedi.
+
+| İş | Kullanıcıya yansıyan sonuç | Ön koşul |
+| --- | --- | --- |
+| [#30 Play ve Edit](https://github.com/Cemvegas/whitekeys-live12/issues/30) | Görünen notayı dinleme ve gamı ayrı bir görünümde düzenleme | Bağımsız |
+| [#31 Basılı tuşlar](https://github.com/Cemvegas/whitekeys-live12/issues/31) | Aynı sesi üreten iki tuşun basılı durumunu ayrı izleme | Bağımsız |
+| [#32 Oktav takibi](https://github.com/Cemvegas/whitekeys-live12/issues/32) | Son fiziksel beyaz tuşun oktavını, yeni eşlemeyi ve vurguları birlikte gösterme | #30 ve #31 |
+| [#33 Tek AMXD ve Live 13 kabulü](https://github.com/Cemvegas/whitekeys-live12/issues/33) | Sekiz cihazda performans kontrolü, kod incelemesi, paketleme ve kullanıcı testi | #32 |
+
+Kullanıcı, fiziksel tuş ile çıkış notası arasındaki eşlemenin, tuşların bırakılmasının, Panic’in ve Host gam değişikliklerinin otomatik olarak sınanmasını istedi. Gerçek Live 13 kabulünü kendisi yapacaktı. Bu karar [Host aşamasının kabulünden](host-gam-gecisi.md#ilk-asama) ayrı tutuldu.
