@@ -5,8 +5,13 @@ var root=0,membership=2741,held={},whitePC=[0,2,4,5,7,9,11],blackPC=[1,3,6,8,10]
 var pitchNames=['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B'];
 function view(r,m){root=Number(r);membership=Number(m);mgraphics.redraw();}
 function playing(s,n,v){var ch=Number(s)&15,type=Number(s)&240,key=ch+':'+n;if(type===144&&v>0)held[key]=1;else delete held[key];mgraphics.redraw();}
-function clear(){held={};mgraphics.redraw();}
-function clearvoice(ch){for(var k in held)if(Number(k.split(':')[0])===Number(ch))delete held[k];mgraphics.redraw();}
+function clear(){held={};heldInputs={};mgraphics.redraw();}
+function clearvoice(ch){
+    var k;
+    for(k in held)if(Number(k.split(':')[0])===Number(ch))delete held[k];
+    for(k in heldInputs)if(Number(k.split(':')[0])===Number(ch))delete heldInputs[k];
+    mgraphics.redraw();
+}
 function lit(pc){for(var k in held)if(Number(k.split(':')[1])%12===pc)return true;return false;}
 function size(){return [box.rect[2]-box.rect[0],box.rect[3]-box.rect[1]];}
 function color(a){mgraphics.set_source_rgba(a[0],a[1],a[2],a.length>3?a[3]:1);}
@@ -28,3 +33,16 @@ function onclick(x,y,but,cmd,shift,capslock,option,ctrl){
     outlet(0,option?'audition':'toggle',pc);
 }
 function onresize(){mgraphics.redraw();}
+
+// A physical key and the output sounding for it can have different lifetimes.
+var heldInputs = {};
+function physical(s, input, output, velocity) {
+    var key = (s & 15) + ':' + input;
+    if ((s & 240) === 144 && velocity > 0) {
+        if (!heldInputs[key]) heldInputs[key] = [];
+        heldInputs[key].push(output);
+    } else if (heldInputs[key]) {
+        heldInputs[key].shift();
+        if (!heldInputs[key].length) delete heldInputs[key];
+    }
+}
