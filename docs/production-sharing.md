@@ -24,6 +24,8 @@ Follower’ın o kaynak için kabul ettiği sürüm tekrar gönderilmez. İlk ba
 
 ## Kayıt ve keşif
 
+Follower, Host’tan yeni bir gam kabul ettiğinde yalnızca Root, nota üyeliği veya gam adı değişmişse son Sounding Scale’i kaydetmek için `notifyclients()` çağırır. Set yeniden açıldığında Host henüz yoksa Follower **Waiting for Host** gösterir ve kayıtlı gamı çalar. Host geri gelince güncel gamı otomatik alır.
+
 Adaptör `live.object` ile saklanan Master volume referansını yeniden bağlamadan önce okur. Kalıcı Set kimliği ile Live oturumunun kapsamını ayrı tutar. Normal, return ve master kanallarında ve iç içe Rack zincirlerinde `WhiteKeys sharing enrollment` veya `WK enrollment` işaretini arar. Bütün cihazların kaydı görülene kadar yayın bekler. Başka Set’ten gelen cihazlar sayıma dahil edilir, paylaşım grubuna alınmaz.
 
 100 ms aralıklı görev keşfi ve bağlantıları denetler. Aynı Set’teki cihazlar tarama sonucunu paylaşır. Her cihaz gerektiğinde taramayı kendisi yenileyebilir. Başlatma, açık Host talebi ve kimlik ataması ayrıca Set’i denetler. Yarım kalan tarama sonrasında yeni bir tarama gerekir. LiveAPI nesneleri ve sabit parametre adları yeniden kullanılır. Önceki sürümün ölçümleri [tanı raporundadır](performance-diagnosis/README.md).

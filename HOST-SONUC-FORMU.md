@@ -4,16 +4,16 @@
 
 **Kullanıcı kararı bekleniyor.** Takılma eski bir sürümde bildirildi. [Karşılaştırma sürümü `cd56cb5`](https://github.com/Cemvegas/whitekeys-live12/commit/cd56cb5) ile aynı sorun henüz doğrulanmadı.
 
-**2026-12-31 · İlk gözlem** — Kullanıcı, Host 2 ile ilgili soruya “şu an takılma yok” yanıtını verdi. Aynı oturumda açık olan Live 13.0b26 Beta, birlikte gelen Max 9.2.1 bileşenlerini kullanıyordu. Açılış, çalma ve gam değişimi için ayrı sonuçlar henüz bildirilmedi.
+**2026-12-31 · Önceki aday Host 2 (`5a001fc`)** — Kullanıcı, Host 2 ile ilgili soruya “şu an takılma yok” yanıtını verdi. Aynı oturumda açık olan Live 13.0b26 Beta, birlikte gelen Max 9.2.1 bileşenlerini kullanıyordu. Açılış, çalma ve gam değişimi için ayrı sonuçlar henüz bildirilmedi.
 
-`outputs/live13-test/` klasöründeki iki bağımsız AMXD’yi aynı Set’in ayrı kopyalarında deneyin. Her koşumda yalnızca ilgili sürümü yükleyin.
+`outputs/live13-test/` klasöründen aşağıdaki iki bağımsız AMXD’yi aynı Set’in ayrı kopyalarında deneyin. Her koşumda yalnızca ilgili sürümü yükleyin.
 
-1. Önce `WhiteKeys Live 13 Host.amxd` (`cd56cb5`).
-2. Ardından `WhiteKeys Live 13 Host 2.amxd` (`5a001fc`).
+1. Önce karşılaştırma sürümünü yükleyin (`WhiteKeys Live 13 Host.amxd`, `cd56cb5`).
+2. Ardından güncel adayı yükleyin (`WhiteKeys Live 13 Host 3.amxd`, `8faab34`).
 
 Piyano ve bas kanallarına aynı MIDI girişini verin. İki kanalın Post FX MIDI çıkışlarını ayrı kaydedin. Özgün MIDI kanalını doğrulamak için ham note-on ve note-off mesajlarını saklayın.
 
-| Koşum ve gözlemler | `cd56cb5` | `5a001fc` |
+| Koşum ve gözlemler | Host · `cd56cb5` | Host 3 · `8faab34` |
 |---|---|---|
 | Tarih, test eden, Set kopyası ve cihaz sürümü veya SHA-256 | Bekliyor | Bekliyor |
 | Live 13 ve Max sürümleri | Bekliyor | Bekliyor |
@@ -22,7 +22,9 @@ Piyano ve bas kanallarına aynı MIDI girişini verin. İki kanalın Post FX MID
 | Sol majörden La majöre geçin. İlk yeni MIDI 60 iki çıkışta da 69 verir. | Bekliyor | Bekliyor |
 | Geçişi tekrarlayın. Sol majörde MIDI 60’ı tutun. Çıkan 67 kesilmez, bırakınca iki çıkışta da özgün MIDI kanalında kapanır. | Bekliyor | Bekliyor |
 | Host’u kapatın. Bas son gamı korur ve Waiting for Host gösterir. Aynı gamla açınca takip geri gelir. | Bekliyor | Bekliyor |
-| Üçüncü cihazda Host’u açın. Bas yeni Host’u izler. Eski Host’ta gam değiştirince bas etkilenmez. | Bekliyor | Bekliyor |
+| Piyano La majör çalarken üçüncü cihazda Local / Re majör seçip Host’u açın. Bas yeni Host’u izler. Piyanoyu Fa majöre alınca basta MIDI 60 → 62 korunur. | Bekliyor | Bekliyor |
+| Bas kanalındaki ayarları değiştirmeden üçüncü cihazda Host’u kapatın. Set’i kaydedin, kapatıp yeniden açın. Bas **Waiting for Host** gösterirken Re majör çalar (MIDI 60 → 62). | Bekliyor | Bekliyor |
+| Üçüncü cihazda Host’u yeniden açın. Bas otomatik bağlanır. Üçüncü cihazı Mi majöre alın. Bas da Mi majöre geçer (MIDI 60 → 64). | Bekliyor | Bekliyor |
 | Aktif Host’u çoğaltın. İlk cihaz Host kalır, kopyanın Host’u kapalıdır. Kaydedip kapatın ve yeniden açın. Tek Host, takip ve gam korunur. | Bekliyor | Bekliyor |
 | Post FX kayıtları ve kullanıcı değerlendirmesi | Bekliyor | Bekliyor |
 

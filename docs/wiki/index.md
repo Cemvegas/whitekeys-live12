@@ -10,3 +10,4 @@
 - 2026-12-31 · [Onaylanan işler ve simülasyon sonuçları](host-gam-gecisi.md#ilk-asama) — [#24](https://github.com/Cemvegas/whitekeys-live12/issues/24) kapsamındaki ölçümler ve bekleyen Live 13 kullanıcı kabulü.
 - 2026-12-31 · [#28 kod incelemesi](host-gam-gecisi.md#inceleme) — Standards ve Spec bulguları, düzeltmeler ve regresyon testleri.
 - 2026-12-31 · [#28 Host 2 için ilk kullanıcı gözlemi](host-gam-gecisi.md#host-2-ilk-gozlem) — Kullanıcı o anda takılma olmadığını bildirdi.
+- 2026-12-31 · [#28 Host’u beklerken son gam](host-gam-gecisi.md#host-beklerken) — Kullanıcı, yeniden açılışta basın eski gama dönmesiyle ilgili düzeltmeyi onayladı.
