@@ -10,6 +10,8 @@
 - 2026-12-31 · [Play ve Edit](akilli-klavye.md#play-edit) — Kullanıcı, çıkan notayı dinlemek ve gamı düzenlemek için iki görünüm arasında geçişi onayladı.
 - 2026-12-31 · [Oktav takibi](akilli-klavye.md#oktav-takibi) — Play etiketleri son basılan fiziksel beyaz tuşun oktavını takip edecek.
 - 2026-12-31 · [İkinci aşamanın onayı](akilli-klavye.md#ikinci-asama) — [#29](https://github.com/Cemvegas/whitekeys-live12/issues/29) kapsamındaki dört iş, bağımlılıkları, otomatik kontroller ve Live 13 kullanıcı kabulü.
+- 2026-12-31 · [Piano A kod incelemesi](akilli-klavye-inceleme.md) — Üst kök işareti, takip sırasında basılı nota testi ve beş bakım önerisi ele alındı.
+- 2026-12-31 · [Piano A ve Host 3 karşılaştırması](akilli-klavye.md#piano-a-sonuc) — Sekiz cihazlı simülasyonda piyano etkinliği ek tarama, API okuması veya paylaşım üretmedi.
 
 ## Host ve Follower
 

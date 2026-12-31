@@ -62,3 +62,19 @@ Kullanıcı WhiteKeys EA görüşmesinde [ikinci aşamanın kapsamını](https:/
 | [#33 Tek AMXD ve Live 13 kabulü](https://github.com/Cemvegas/whitekeys-live12/issues/33) | Sekiz cihazda performans kontrolü, kod incelemesi, paketleme ve kullanıcı testi | #32 |
 
 Kullanıcı, fiziksel tuş ile çıkış notası arasındaki eşlemenin, tuşların bırakılmasının, Panic’in ve Host gam değişikliklerinin otomatik olarak sınanmasını istedi. Gerçek Live 13 kabulünü kendisi yapacaktı. Bu karar [Host aşamasının kabulünden](host-gam-gecisi.md#ilk-asama) ayrı tutuldu.
+
+<a id="piano-a-sonuc"></a>
+
+## 2026-12-31 · Piano A ile sekiz cihazda ölçüm
+
+[İki ayrı kod incelemesinin](akilli-klavye-inceleme.md) ardından `Cemvegas/whitekeys-live12@5274786` ile [32 kanallı Set simülasyonu](../../test-sharing-performance.cjs) çalıştırıldı. Bir Host ve yedi Follower ile 40 hazırlık turundan sonra 20 tur ölçüldü. Çalarken fiziksel beyaz ve siyah tuşlar, oktav takibi, Play ve Edit geçişleri ve ekrandan dinleme sınandı.
+
+| Sekiz cihazın toplamı | Host 3 boşta (`4ca57f6`) | Piano A boşta | Piano A çalarken |
+| --- | ---: | ---: | ---: |
+| Tam Set taraması | 1 | 1 | 1 |
+| LiveAPI okuması | 339 | 339 | 339 |
+| Değişmeden yeniden iletilen gam | 0 | 0 | 0 |
+
+Klavye hareketleri ek Host bildirimi veya kayıt isteği üretmedi. Ardından Host, Sol majörden La majöre geçtiğinde yedi Follower da ilk yeni Do (60) için La (69) verdi. Tutulan Sol (67) özgün kanalında kapandı.
+
+Ölçümler simülasyondaki çağrı sayılarını gösterdi. Live 13’teki gecikme, ses ve panel davranışı için [Piano A’nın altı adımlı kullanıcı testi](../../KURULUM-VE-TEST.md#piano-a) bekliyordu. [Host karşılaştırması](host-gam-gecisi.md#ilk-asama) ayrı tutuldu.
