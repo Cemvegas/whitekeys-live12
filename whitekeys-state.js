@@ -188,10 +188,11 @@ menuEntries=scaleMenu();var menuIndex=0,labels=[];
     setui('source_menu',sourceKind==='Live'?1:(sourceKind==='WhiteKeys'?2:0));
     var hostControl=ui('host_toggle');if(hostControl){hostControl.message('usebgoncolor',1);hostControl.message('ignoreclick',identityBlocked||sourceIdentityConflict?1:0);}
     if(identityBlocked)setui('source_status','Identity conflict');else if(currentSet&&setIdentity!==currentSet)setui('source_status','Source unavailable - different Set');
-    // Report the selected Host and last accepted revision without persisting either.
-    outlet(2,'sharingstate',JSON.stringify({record:getvalueof(),valid:recordValid?1:0,
-        sourceSession:sourcePresent?sourceSession:'',sourceRevision:sourceRevision}));
     outlet(1,['view',root,mask(notes)]);
     outlet(0,'blackkeys',black);
     outlet(0,['configure',activeRoot].concat(active));
+    // Configure local MIDI before a named notification can re-enter this device.
+    // Report the selected Host and last accepted revision without persisting either.
+    outlet(2,'sharingstate',JSON.stringify({record:getvalueof(),valid:recordValid?1:0,
+        sourceSession:sourcePresent?sourceSession:'',sourceRevision:sourceRevision}));
 }

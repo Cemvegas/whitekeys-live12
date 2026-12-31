@@ -129,3 +129,16 @@ console.log('Local membership, scale selection and Follow Live deliver Root, mem
  assert.deepEqual(follower.note(),[144,65,90,128,65,23]);
 }
 console.log('An old Host cannot publish during handoff or change the new scale with a delayed notification');
+
+// Max can re-enter the sender before messnamed returns. Both MIDI engines
+// must already use the new scale when the notification has been delivered.
+{
+ const first=[];
+ const pair=connectedPair({deliverNamed(send){
+  send();
+  for(const d of devices)first.push(d.note());
+ }});
+ pair.host.state.rootselect(9);
+ assert.deepEqual(first,[[144,69,90,128,69,23],[144,69,90,128,69,23]]);
+}
+console.log('Both MIDI engines use the new scale at the end of synchronous delivery');
