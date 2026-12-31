@@ -52,17 +52,80 @@ masterCopy.transport.init();returnCopy.transport.init();orderedFollow.transport.
 assert.equal(rackCopy.state.getvalueof()[1],'nested-collision');assert.equal(rackCopy.state.getvalueof()[4],1);assert.notEqual(masterCopy.state.getvalueof()[1],'nested-collision');assert.notEqual(returnCopy.state.getvalueof()[1],'nested-collision');assert.equal(masterCopy.state.getvalueof()[4],0);assert.equal(returnCopy.state.getvalueof()[4],0);assert.deepEqual(orderedFollow.note(),[144,69,90,128,69,23]);
 console.log('Cold identity resolution retains native Rack/return/master order passed');
 
-reset();
-const fastHost=make(1700,record('fast-host',1,7));
-fastHost.transport.init();
-const fastFollower=make(1701,record('fast-follower',0));
-fastFollower.transport.init();
-function pollPair(){fastHost.transport.pollOnce();fastFollower.transport.pollOnce();}
-pollPair();
-fastFollower.state.sourceselect(2);
-pollPair();
-assert.deepEqual(fastFollower.note(),[144,67,90,128,67,23]);
-fastHost.state.rootselect(9);
-pollPair();
-assert.deepEqual(fastFollower.note(),[144,69,90,128,69,23]);
-console.log('Scheduled Host updates reach Follow between native discovery passes');
+function connectedPair(options={}){
+ reset();
+ const host=make(1700,record('fast-host',1,7),options);
+ host.transport.init();
+ const follower=make(1701,record('fast-follower',0),options);
+ follower.transport.init();
+ host.transport.pollOnce();follower.transport.pollOnce();
+ follower.state.sourceselect(2);
+ host.transport.pollOnce();follower.transport.pollOnce();
+ assert.deepEqual(follower.note(),[144,67,90,128,67,23]);
+ return {host,follower};
+}
+
+// #26: the first new note follows the edit, independently of the next timer.
+for(const order of [[],['follower','host'],['host','follower']]){
+ let nativeCalls=0;
+ const pair=connectedPair({observe(){nativeCalls++;}});
+ nativeCalls=0;
+ for(const d of devices){d.bytes.length=0;d.midi.note(147,60,101);}
+ pair.host.state.rootselect(9);
+ assert.equal(nativeCalls,0,'Scale edits must not read LiveAPI or traverse the Set');
+ for(const name of order)pair[name].transport.pollOnce();
+ for(const [name,d] of Object.entries(pair)){
+  d.midi.note(144,60,90);
+  d.midi.note(131,60,39);
+  d.midi.note(128,60,23);
+  assert.deepEqual(d.bytes,[147,67,101,144,69,90,131,67,39,128,69,23],
+   name+' keeps the held G and plays A after '+(order.join(' then ')||'no polls'));
+ }
+}
+console.log('First new note follows Local Root immediately in both poll orders, held notes close on their original channels');
+
+// Each edit is one complete scale, including a change of membership at fixed Root.
+{
+ const snapshots=[];
+ const {host,follower}=connectedPair({onMessage(cmd,json){
+  if(cmd==='sharingsnapshot')snapshots.push(JSON.parse(json));
+ }});
+ function edit(change,expectedScale,key,pitch){
+  snapshots.length=0;
+  change();
+  assert.deepEqual(snapshots.map(p=>[p.root,p.mask,p.name]),[expectedScale]);
+  for(const d of [host,follower]){
+   assert.deepEqual(Array.from(d.state.getvalueof()).slice(8,11),expectedScale);
+   d.bytes.length=0;
+   d.midi.note(144,key,90);d.midi.note(128,key,23);
+   assert.deepEqual(d.bytes,[144,pitch,90,128,pitch,23]);
+  }
+ }
+ edit(()=>host.state.toggle(8),[7,2743,'Custom'],62,68);
+ edit(()=>host.state.scaleselect(1),[7,1453,'Minor'],64,70);
+ host.state.livescale(7,'Major',1,0,2,4,5,7,9,11);
+ edit(()=>host.state.sourceselect(1),[7,2741,'Major'],60,67);
+ edit(()=>host.state.livescale(9,'Major',1,0,2,4,5,7,9,11),[9,2741,'Major'],60,69);
+ edit(()=>host.state.livescale(2,'Dorian',1,0,2,3,5,7,9,10),[2,1709,'Dorian'],64,65);
+}
+console.log('Local membership, scale selection and Follow Live deliver Root, membership and name together before the next note');
+
+// Max may deliver a cross-device notification late. A previous Host can also
+// edit locally before its next role poll, after the successor has taken over.
+{
+ const delayed=[];
+ const {host,follower}=connectedPair({deliverNamed:send=>delayed.push(send)});
+ const successor=make(1702,record('successor',0,2));
+ successor.transport.init();run();
+ host.state.rootselect(9);
+ assert.equal(delayed.length,1);
+ successor.state.hostselect(1);
+ host.state.rootselect(11);
+ assert.equal(delayed.length,1,'A pending handoff must stop publication by the old Host');
+ run();
+ successor.state.rootselect(5);
+ assert.deepEqual(follower.note(),[144,65,90,128,65,23]);
+ delayed.pop()();
+ assert.deepEqual(follower.note(),[144,65,90,128,65,23]);
+}
+console.log('An old Host cannot publish during handoff or change the new scale with a delayed notification');

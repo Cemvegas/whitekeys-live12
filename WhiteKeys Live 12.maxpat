@@ -898,6 +898,36 @@
             }
           }
         }
+      },
+      {
+        "box": {
+          "id": "scalechange",
+          "maxclass": "newobj",
+          "text": "receive whitekeys_scale_v1",
+          "patching_rect": [
+            470,
+            310,
+            180,
+            22
+          ],
+          "numinlets": 0,
+          "numoutlets": 1
+        }
+      },
+      {
+        "box": {
+          "id": "scalepush",
+          "maxclass": "newobj",
+          "text": "prepend sharingupdate",
+          "patching_rect": [
+            470,
+            345,
+            155,
+            22
+          ],
+          "numinlets": 1,
+          "numoutlets": 1
+        }
       }
     ],
     "lines": [
@@ -1220,6 +1250,30 @@
         "patchline": {
           "source": [
             "anchorprep",
+            0
+          ],
+          "destination": [
+            "sharing",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "scalechange",
+            0
+          ],
+          "destination": [
+            "scalepush",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "scalepush",
             0
           ],
           "destination": [

@@ -17,7 +17,19 @@ function send(){
     model().message.apply(model(),a);if(cacheable)lastMessages[command]=signature;
 }
 
-function sharingstate(json){var s;try{s=JSON.parse(String(json));}catch(e){return;}record=s.record;validRecord=s.valid===1?1:0;if(!validRecord)lastMessages={};}
+function deliverSnapshot(s,selected){
+    send('sharingsnapshot',JSON.stringify({set:s.set,id:selected.record[1],session:selected.epoch,revision:selected.revision,root:selected.record[8],mask:selected.record[9],name:selected.record[10]}));
+}
+function sharingstate(json){
+    var s,previous=validRecord&&record;
+    try{s=JSON.parse(String(json));}catch(e){return;}
+    record=s.record;validRecord=s.valid===1?1:0;
+    if(!validRecord)lastMessages={};
+    // Model feedback also covers role, identity, status and received snapshots.
+    // Only an already enabled Host changing its Sounding Scale can publish.
+    if(previous&&previous[4]===1&&validRecord&&record[4]===1&&
+       (previous[8]!==record[8]||previous[9]!==record[9]||previous[10]!==record[10]))publishScale();
+}
 function nativeanchor(){var a=arrayfromargs(arguments);if(a[0]!=='id'||!runtime)return;anchor=Number(a[1])||0;
     foreign=!!record&&record[2]!=='unresolved'&&anchor!==master;
     nativeReady=!foreign;if(nativeReady)this.patcher.getnamed('song_anchor').message('id',master);
@@ -160,8 +172,52 @@ function advanceIdentity(table,s){
     return own;
 }
 
-// Keep Host updates at 100 ms, but bound full Set traversal to once per
-// two seconds while idle. Explicit Host actions still verify membership.
+function hosts(s){
+    var result=[];
+    for(var r in s.entries){
+        var e=s.entries[r],v=e.record;
+        if(!e.excluded&&e.valid&&v[4]===1&&v[3]!=='WhiteKeys'&&v[12]!==1&&group(s.entries,v[1]).length===1)result.push(e);
+    }
+    return result;
+}
+function registered(s,members){
+    if(members.indexOf(runtime)<0)return false;
+    for(var i=0;i<members.length;i++)if(!s.entries[members[i]])return false;
+    return true;
+}
+// Revalidate only existing connections. Discovery, role changes and identity
+// assignment stay on their own path and never run from a scale notification.
+function connectedHost(s){
+    var own=s&&s.entries[runtime];
+    if(!nativeReady||!validRecord||!own||own.excluded||!own.valid||own.session!==session||
+       own.record[1]!==record[1]||s.set!==record[2]||own.record[12]===1||record[12]===1||
+       identityTransaction(s,runtime)||group(s.entries,record[1]).length!==1||
+       !registered(s,s.discovery?s.discovery.topology:topology))return null;
+    var candidates=hosts(s),host=candidates[0];
+    if(candidates.length!==1||identityTransaction(s,host.runtime))return null;
+    if(s.role&&(s.role.runtime!==host.runtime||s.role.session!==host.session))return null;
+    return host;
+}
+function publishScale(){
+    var table=read(),host=connectedHost(table[scope]);
+    if(!host||host.runtime!==runtime||host.epoch!==transportEpoch||!updateRevision())return;
+    host.record=record;host.revision=revision;
+    // Commit before Max can invoke receivers. Never write this table afterwards.
+    write(table);
+    messnamed('whitekeys_scale_v1','changed',scope,transportEpoch);
+}
+function sharingupdate(event,sourceScope,epoch){
+    if(event!=='changed'||sourceScope!==scope||!record||record[3]!=='WhiteKeys')return;
+    // A delayed notification can only fetch the current authorized publication.
+    var s=read()[scope],host=connectedHost(s);
+    if(host&&host.epoch===epoch&&host.record[1]===record[6])deliverSnapshot(s,host);
+}
+function updateRevision(){
+    var key=record[8]+'|'+record[9]+'|'+record[10];
+    if(key===snapshotKey)return false;
+    snapshotKey=key;revision++;return true;
+}
+// Poll for discovery, connection changes and missed notifications.
 var discoveryCountdown=0;
 function scheduledTick(){tick(true);}
 function tick(scheduled){
@@ -192,18 +248,15 @@ function tick(scheduled){
         // Registration barrier: every native enrolled device must be registered.
         // Identity allocation separately requires valid collision members.
         // A missing peer is pending, never proof that this device owns a copied UID.
-        var key=record[8]+'|'+record[9]+'|'+record[10]+'|'+record[4]+'|'+record[3];if(key!==snapshotKey){snapshotKey=key;revision++;}
+        updateRevision();
         s.entries[runtime]={runtime:runtime,session:session,record:record,valid:validRecord,label:label,revision:revision,epoch:transportEpoch};
         for(var r in s.entries)if(topology.indexOf(r)<0)delete s.entries[r];
-        var ready=topology.indexOf(runtime)>=0;
-        for(var i=0;i<topology.length;i++)if(!s.entries[topology[i]])ready=false;
+        var ready=registered(s,topology);
         write(table);
         if(!ready){send('sharingdirectory','[]');return;}
         applyRole(s);write(table);
         var own=advanceIdentity(table,s);if(!own)return;
-        var peers=[],selected=null,hosts=[];
-        for(r in s.entries){var candidate=s.entries[r];if(!candidate.excluded&&candidate.valid&&candidate.record[4]===1&&candidate.record[3]!=='WhiteKeys'&&candidate.record[12]!==1&&group(s.entries,candidate.record[1]).length===1)hosts.push(candidate);}
-        var roleConflict=hosts.length>1;
+        var peers=[],selected=null,roleConflict=hosts(s).length>1;
         for(r in s.entries){var entry=s.entries[r];if(entry.excluded)continue;var v=entry.record,g=group(s.entries,v[1]),blocked=v[12]===1||g.length>1||!entry.valid;
             if(identityTransaction(s,r))blocked=true;
             var activeHost=!roleConflict&&v[4]===1&&!blocked;
@@ -214,7 +267,7 @@ function tick(scheduled){
         send('sharingdirectory',JSON.stringify(peers));
         if(roleConflict)send('sharingstatus','Host conflict');
         var sourceGroup=record[6]?group(s.entries,record[6]):[];if(sourceGroup.length>1||sourceGroup.some(function(e){return e.record[12]===1;}))send('sharingstatus','Identity conflict');
-        if(selected)send('sharingsnapshot',JSON.stringify({set:s.set,id:selected.record[1],session:selected.epoch,revision:selected.revision,root:selected.record[8],mask:selected.record[9],name:selected.record[10]}));
+        if(selected)deliverSnapshot(s,selected);
 
         automaticIdentity(s);
     }catch(e){discoveryCountdown=0;send('sharingdirectory','[]');post('WhiteKeys sharing unavailable: '+e.message+'\n');}
