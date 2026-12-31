@@ -4,6 +4,12 @@
 
 - 2026-12-31 · [Yol haritası](yol-haritasi.md) — Kullanıcı beş aşamanın sırasını, her aşamanın nasıl inceleneceğini ve Live’da nasıl kabul edileceğini belirledi.
 
+## Akıllı klavye
+
+- 2026-12-31 · [A seçeneği, piyano görünümü](akilli-klavye.md) — Kullanıcı, fiziksel tuşu ve o tuştan çıkacak notayı aynı piyano tuşunda gösteren tasarımı seçti.
+- 2026-12-31 · [Play ve Edit](akilli-klavye.md#play-edit) — Kullanıcı, çıkan notayı dinlemek ve gamı düzenlemek için iki görünüm arasında geçişi onayladı.
+- 2026-12-31 · [Oktav takibi](akilli-klavye.md#oktav-takibi) — Play etiketleri son basılan fiziksel beyaz tuşun oktavını takip edecek.
+
 ## Host ve Follower
 
 - 2026-12-31 · [Gam değişiminin zamanlaması](host-gam-gecisi.md) — Kullanıcı vuruş veya ölçü beklemeden geçişi ve basılı notaların özgün seslerinde kapanmasını seçti.

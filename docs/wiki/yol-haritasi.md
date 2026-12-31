@@ -7,7 +7,7 @@
 Kullanıcı, WhiteKeys EA görüşmesinde geliştirmelerin şu sırayla ele alınmasını istedi.
 
 1. Host performansı ve Live 13 kararlılığı — [İlk karar gam değişiminin zamanlamasıydı.](host-gam-gecisi.md)
-2. Akıllı klavye görünümü
+2. Akıllı klavye görünümü — Kullanıcı [piyano tasarımını](akilli-klavye.md), [Play ile Edit arasında geçişi](akilli-klavye.md#play-edit) ve [son çalınan beyaz tuşun oktavını takip etmeyi](akilli-klavye.md#oktav-takibi) seçti.
 3. Gam hafızası ve otomasyon
 4. MIDI klibinden gam oluşturma
 5. Akor ve armoni
