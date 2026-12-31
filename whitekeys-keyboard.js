@@ -99,7 +99,9 @@ function gradient(stops,height){
 function face(x,y,w,h){
     mgraphics.rectangle_rounded(x,y,w,h,3,3);mgraphics.fill();
 }
-function whiteKey(pc,x,w,h,paints){
+function whiteKey(key,paints){
+    // Inset every left edge and the final right edge at B.
+    var pc=key.pc,x=key.x+1,w=key.w-(pc===11?2:1),h=key.h;
     var mid=x+w/2,out=outputs[pc],isRoot=out>=0&&out%12===root,arrow=isUpperRoot(pc);
     var on=inputLit(pc),cap=h-(on?4:6);
     color(on?[.69,.47,.17]:isRoot?[.30,.62,.50]:[.66,.66,.62]);face(x,1,w,h-2);
@@ -111,7 +113,8 @@ function whiteKey(pc,x,w,h,paints){
     if(arrow)label('↑',mid+15,h-10,16,[.09,.14,.14],true);
 }
 var ebony=[[0,0x242829],[.16,0x303535],[.84,0x191c1d],[1,0x242728]];
-function blackKey(pc,x,w,h,paints){
+function blackKey(key,paints){
+    var pc=key.pc,x=key.x,w=key.w,h=key.h;
     var mid=x+w/2,pass=outputs[pc]>=0,on=inputLit(pc);
     color([0,0,0,.15]);face(x-1,0,w+3,h+2);
     color([.04,.05,.05]);face(x,0,w,h);
@@ -127,16 +130,17 @@ function blackKey(pc,x,w,h,paints){
         mgraphics.move_to(mid-7,24);mgraphics.line_to(mid+7,11);mgraphics.stroke();
     }
 }
-function editKey(pc,x,y,w,h,isblack){
+function editKey(key){
+    var inset=key.black?0:1,x=key.x+inset,w=key.w-2*inset,h=key.h,pc=key.pc;
     var member=(membership&(1<<((pc-root+12)%12)))!==0,on=lit(pc);
-    var bg=isblack?(member?[120/255,153/255,104/255]:[27/255,32/255,29/255]):
+    var bg=key.black?(member?[120/255,153/255,104/255]:[27/255,32/255,29/255]):
         (member?[208/255,220/255,202/255]:[130/255,140/255,134/255]);
-    color(on?[0.97,0.76,0.41]:bg);face(x,y,w,h);
+    color(on?[0.97,0.76,0.41]:bg);face(x,0,w,h);
     color([41/255,46/255,44/255]);mgraphics.set_line_width(.7);
-    mgraphics.rectangle_rounded(x+.5,y+.5,w-1,h-1,3,3);mgraphics.stroke();
-    if(pc===root){color([224/255,180/255,113/255]);mgraphics.rectangle(x+2,y+h-3,w-4,2);mgraphics.fill();}
-    var ink=isblack&&!member&&!on?[.94,.97,.92]:[.11,.17,.13];
-    label(pitchNames[pc],x+w/2,y+h-8,isblack?10:12,ink,member);
+    mgraphics.rectangle_rounded(x+.5,.5,w-1,h-1,3,3);mgraphics.stroke();
+    if(pc===root){color([224/255,180/255,113/255]);mgraphics.rectangle(x+2,h-3,w-4,2);mgraphics.fill();}
+    var ink=key.black&&!member&&!on?[.94,.97,.92]:[.11,.17,.13];
+    label(pitchNames[pc],x+w/2,h-8,key.black?10:12,ink,member);
 }
 // The same bounds govern drawing and hit testing. Black keys sit above white keys.
 var edges=[0,48,95,142,190,237,284,332];
@@ -164,9 +168,9 @@ function paint(){
     color([.08,.10,.10]);face(0,0,dim[0],dim[1]);
     for(var i=0;i<keys.length;i++){
         var k=keys[i];
-        if(editing)editKey(k.pc,k.x+(k.black?0:1),0,k.w-(k.black?0:2),k.h,k.black);
-        else if(k.black)blackKey(k.pc,k.x,k.w,k.h,paints);
-        else whiteKey(k.pc,k.x+1,k.w-(i===6?2:1),k.h,paints);
+        if(editing)editKey(k);
+        else if(k.black)blackKey(k,paints);
+        else whiteKey(k,paints);
     }
 }
 function onclick(x,y,but,cmd,shift,capslock,option,ctrl){
