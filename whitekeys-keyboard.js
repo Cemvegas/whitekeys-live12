@@ -4,7 +4,7 @@ mgraphics.init();mgraphics.relative_coords=0;mgraphics.autofill=0;
 var root=0,membership=2741,held={},whitePC=[0,2,4,5,7,9,11],blackPC=[1,3,6,8,10],blackPos=[1,2,4,5,6];
 var pitchNames=['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B'];
 var editing=false,locked=true,base=60,upper=-1,outputs=[],selected=-1,preview=-1;
-var heldInputs={},auditions={};
+var heldInputs={},playAuditions={},editAuditions={};
 var shown={};
 // Stage labels for the immediately following physical or view message.
 function keymap(n,nextRoot){
@@ -60,17 +60,18 @@ function playing(s,n,v){
     else delete held[key];
     if(editing)mgraphics.redraw();
 }
-function clear(){held={};heldInputs={};auditions={};selected=-1;preview=-1;readout();mgraphics.redraw();}
+function clearAuditions(){playAuditions={};editAuditions={};preview=-1;}
+function clear(){held={};heldInputs={};clearAuditions();selected=-1;readout();mgraphics.redraw();}
 function clearvoice(ch){
     for(var k in held)if(Number(k.split(':')[0])===Number(ch))delete held[k];
     for(k in heldInputs)if(Number(k.split(':')[0])===Number(ch))delete heldInputs[k];
-    if(Number(ch)===0){auditions={};preview=-1;readout();}
+    if(Number(ch)===0){clearAuditions();readout();}
     mgraphics.redraw();
 }
 function lit(pc){for(var k in held)if(Number(k.split(':')[1])%12===pc)return true;return false;}
 function inputLit(pc){
     var input=base+pc;
-    if(auditions[input])return true;
+    if(playAuditions[input])return true;
     for(var k in heldInputs)if(Number(k.split(':')[1])===input)return true;
     return false;
 }
@@ -175,9 +176,8 @@ function onclick(x,y,but,cmd,shift,capslock,option,ctrl){
         if(x>=k.x&&x<k.x+k.w&&y>=0&&y<k.h){pc=k.pc;break;}
     }
     if(pc<0)return;
-    var input=editing?'edit:'+pc:base+pc;
-    if(editing?option:outputs[pc]>=0)auditions[input]=(auditions[input]||0)+1;
     if(editing){
+        if(option)editAuditions[pc]=(editAuditions[pc]||0)+1;
         preview=option?pc:-1;
         readout();
         outlet(0,option?'audition':'toggle',pc);
@@ -186,16 +186,20 @@ function onclick(x,y,but,cmd,shift,capslock,option,ctrl){
     selected=pc;
     readout();
     if(outputs[pc]>=0){
+        var input=base+pc;
+        playAuditions[input]=(playAuditions[input]||0)+1;
         outlet(0,'playnote',outputs[pc],input);
         mgraphics.redraw();
     }
 }
 function onresize(){mgraphics.redraw();}
 function previewend(input,n){
-    var key=input<0?'edit:'+(n-60):input;
-    if(!auditions[key]||--auditions[key]>0)return;
-    delete auditions[key];
-    if(input<0&&n===60+preview){preview=-1;readout();}
+    // The owner follows the original click even when the view has changed.
+    var fromEdit=input<0,owners=fromEdit?editAuditions:playAuditions;
+    var key=fromEdit?n-60:input;
+    if(!owners[key]||--owners[key]>0)return;
+    delete owners[key];
+    if(fromEdit&&key===preview){preview=-1;readout();}
     if(!editing&&input>=base&&input<base+12)mgraphics.redraw();
 }
 

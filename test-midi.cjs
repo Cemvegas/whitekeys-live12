@@ -656,6 +656,19 @@ function editLights(d){
  eq(editLights(d),[]);d.select('play');eq(playLights(d),[]);
 }
 
+// Play and Edit can audition E together. The first timer clears only the Play light.
+{
+ const d=instrument();
+ d.hit(133,79);
+ d.select('edit');d.hit(133,79,1);
+ eq(d.midi.take(),[144,64,96,144,64,96]);
+ d.midi.tasks[0].run();
+ eq(d.midi.take(),[]);eq(d.ui.key_status,'Audition E');eq(editLights(d),['E']);
+ d.select('play');eq(playLights(d),[]);
+ d.midi.tasks[1].run();eq(d.midi.take(),[128,64,0]);
+ d.select('edit');eq(editLights(d),[]);
+}
+
 // A silent white press still sets the octave. The first reachable Root can
 // be many octaves away at the bottom, and absent at the top.
 {

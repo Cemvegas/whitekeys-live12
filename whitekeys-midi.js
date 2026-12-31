@@ -112,6 +112,7 @@ function stopAuditions() {
 }
 function audition(n, input) {
     n = Number(n); if (n < 0 || n > 127 || n !== Math.floor(n)) return;
+    if (input === undefined) input = -1; // Edit has no physical input.
     var target = '0:' + n, epoch = channelEpoch[0] || 0;
     counts[target] = (counts[target] || 0) + 1;
     send([144, n, 96]);
@@ -119,9 +120,8 @@ function audition(n, input) {
         if (epoch === (channelEpoch[0] || 0) && counts[target]) {
             counts[target]--;
             if (counts[target] === 0) { delete counts[target]; send([128, n, 0]); }
-            // An Edit audition has no physical input. Either preview can end
-            // while a different owner still holds this output.
-            outlet(1, 'previewend', input === undefined ? -1 : input, n);
+            // A different owner may still hold this output.
+            outlet(1, 'previewend', input, n);
         }
         var idx = auditionTasks.indexOf(task); if (idx >= 0) auditionTasks.splice(idx, 1);
     }, this);
@@ -137,12 +137,10 @@ function panic() {
 }
 
 // The visible octave follows the input. The mapping reference stays at MIDI 60.
-function keymap(n) {
-    n = arguments.length ? Number(n) : lastWhite;
-    if (n !== Math.floor(n) || n < 0 || n > 127 || white[n % 12] === undefined) return;
-    var base = n - n % 12, nextRoot = -1, i, pitch;
+function keymap() {
+    var base = lastWhite - lastWhite % 12, nextRoot = -1, i, pitch;
     // Low inputs can be several octaves below the first playable Root.
-    for (i = n + 1; ready && i <= 127; i++) {
+    for (i = lastWhite + 1; ready && i <= 127; i++) {
         if (white[i % 12] === undefined) continue;
         pitch = mapped(i);
         if (pitch < 0 && i >= 60) break; // Higher white keys also exceed 127.
