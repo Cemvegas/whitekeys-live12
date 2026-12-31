@@ -73,7 +73,9 @@ function sharingdirectory(json) {
 function sharingsnapshot(json) {
     var p;try{p=JSON.parse(String(json));}catch(e){return;}
     if(!p||!sourcePresent||identityBlocked||!recordValid||setIdentity!==currentSet||sourceKind!=='WhiteKeys'||p.set!==currentSet||p.set!==sourceSet||p.id!==sourceDevice||p.session!==sourceSession||!sourceSession||!integer(p.revision,0,9007199254740991)||p.revision<=sourceRevision||!integer(p.root,0,11)||!integer(p.mask,1,4095)||!(p.mask&1)||typeof p.name!=='string')return;
+    var scaleChanged=p.root!==activeRoot||p.mask!==mask(active)||p.name!==activeName;
     sourceRevision=p.revision;root=activeRoot=p.root;name=activeName=p.name;notes=unmask(p.mask);active=notes.slice(0);sourceAvailable=true;render();
+    if(scaleChanged)save();
 }
 function sharingstatus(text) {sharingNotice=String(text);render();}
 function sharingblocked(v) { v=Number(v)===1?1:0;if(identityBlocked===v)return;identityBlocked=v;sourceAvailable=false;sourceSession='';sourceRevision=-1;render();save(); }
@@ -197,7 +199,7 @@ menuEntries=scaleMenu();var menuIndex=0,labels=[];
     outlet(0,'blackkeys',black);
     outlet(0,['configure',activeRoot].concat(active));
     // Configure local MIDI before a named notification can re-enter this device.
-    // Report the selected Host and last accepted revision without persisting either.
+    // V4 stores the selected Host and Sounding Scale. Session and revision stay transient.
     outlet(2,'sharingstate',JSON.stringify({record:getvalueof(),valid:recordValid?1:0,
         sourceSession:sourcePresent?sourceSession:'',sourceRevision:sourceRevision}));
 }

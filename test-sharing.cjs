@@ -27,3 +27,43 @@ console.log('Previous Host epoch cannot overwrite reactivation passed');
 const pinned=device('pinned');pinned.state.sourceselect(2);pinned.state.sharingdirectory(JSON.stringify(directory));pinned.state.sharingsnapshot(JSON.stringify(snap));
 pinned.state.sharingdirectory(JSON.stringify([{...directory[0],id:'unrelated'}]));pinned.state.sharingsnapshot(JSON.stringify({...snap,id:'unrelated',revision:21,root:2}));assert.deepEqual(pinned.note(),[144,67,90,128,67,23]);assert.equal(pinned.state.getvalueof()[6],'host');
 console.log('Discovery alone cannot replace a retained source identity passed');
+// The bound pattr client captures the Follower's V4 record only on notification.
+const bass=device('bass'),saved=[];
+bass.state.notifyclients=()=>saved.push(Array.from(bass.state.getvalueof()));
+bass.state.sourceselect(2);
+bass.state.sharingdirectory(JSON.stringify(directory));
+bass.state.sharingsnapshot(JSON.stringify({...snap,root:9,mask:2741,name:'Major'}));
+const third={...directory[0],id:'third',session:'epoch-3',label:'Third',transfer:'takeover'};
+bass.state.sharingdirectory(JSON.stringify([third]));
+// The source reference must survive even if its first snapshot never arrives.
+assert.deepStrictEqual(saved.at(-1),[4,'bass','set-A','WhiteKeys',0,'set-A','third','Third',9,2741,'Major',0]);
+saved.length=0;
+const dMajor={set:'set-A',id:'third',session:'epoch-3',revision:1,root:2,mask:2741,name:'Major'};
+bass.state.sharingsnapshot(JSON.stringify(dMajor));
+assert.deepStrictEqual(bass.note(),[144,62,90,128,62,23]);
+assert.deepStrictEqual(saved,[[4,'bass','set-A','WhiteKeys',0,'set-A','third','Third',2,2741,'Major',0]]);
+const reopened=device('reopened');
+reopened.state.setvalueof(...saved.at(-1));
+assert.equal(reopened.labels.source_status,'Waiting for Host');
+assert.deepStrictEqual(reopened.note(),[144,62,90,128,62,23]);
+console.log('Follower reopens without a Host on the last Sounding Scale after transfer');
+// A newer revision still supersedes earlier messages when the scale is identical.
+saved.length=0;
+bass.state.sharingsnapshot(JSON.stringify({...dMajor,revision:3}));
+bass.state.sharingsnapshot(JSON.stringify({...dMajor,revision:2,root:7}));
+assert.deepStrictEqual(bass.note(),[144,62,90,128,62,23]);
+const restarted={...third,session:'epoch-4',kind:'Live'};
+bass.state.sharingdirectory(JSON.stringify([restarted]));
+bass.state.sharingsnapshot(JSON.stringify({...dMajor,session:'epoch-4'}));
+bass.state.sharingdirectory(JSON.stringify([restarted]));
+assert.equal(bass.labels.source_status,'Following Third');
+assert.deepStrictEqual(saved,[]);
+// A Host following Live can change the name and membership independently.
+const renamed={...dMajor,session:'epoch-4',revision:2,name:'Live Special'};
+bass.state.sharingsnapshot(JSON.stringify(renamed));
+bass.state.sharingsnapshot(JSON.stringify({...renamed,revision:3,mask:1709}));
+assert.deepStrictEqual(saved,[
+ [4,'bass','set-A','WhiteKeys',0,'set-A','third','Third',2,2741,'Live Special',0],
+ [4,'bass','set-A','WhiteKeys',0,'set-A','third','Third',2,1709,'Live Special',0]
+]);
+console.log('Only changed Follower scales notify clients across revisions and sessions');
