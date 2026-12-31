@@ -14,6 +14,8 @@
 
 Farklı kimliklerde birden fazla Host tercihi kayıtlıysa **Host conflict** görünür. İstediğiniz cihazda Host’a basın. Aynı kimliği taşıyan kopyalarda ise [kimlik otomatik çözülür](specs/automatic-identity-resolution.md). Oturumdaki mevcut sahip, bilinen sahip yoksa Set dolaşımındaki ilk cihaz, kimliğini ve Host tercihini korur. Kopyalar yeni kimlik alır ve Host kapalı olarak başlar.
 
+Kimlik ataması sırasında ilgili cihazlarda **Host** ve **Scale Source** geçici olarak kilitlenir. Son gamla çalmaya devam edebilirsiniz. Tüm cihazlar atamayı onaylayınca kontroller yeniden açılır. Atamaya katılmayan bir cihaz bu sırada Host olabilir.
+
 ## Gam geçişi
 
 [Host](../whitekeys-state.js) önce kendi MIDI eşlemesini günceller. [Paylaşım adaptörü](../whitekeys-sharing.js) değişen Root, nota üyeliği ve gam adını tek kayıt halinde Max `Global` tablosuna yazar. Ardından `whitekeys_scale_v1` üzerinden Set kapsamını ve yayın oturumunu bildirir. Bağlı Follower geçerli Host’u doğrulayıp yeni kaydı okur. Bu yol vuruşu, ölçüyü, zamanlayıcıyı veya tam Set taramasını beklemez. [Basılı notalar](../whitekeys-midi.js) bırakılana kadar sürer ve özgün perde ile MIDI kanalında kapanır.

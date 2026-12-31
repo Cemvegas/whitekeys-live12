@@ -4,9 +4,14 @@
 
 **Kullanıcı kararı bekleniyor.** Takılma eski bir sürümde bildirildi. [Karşılaştırma sürümü `cd56cb5`](https://github.com/Cemvegas/whitekeys-live12/commit/cd56cb5) ile aynı sorun henüz doğrulanmadı.
 
-Aynı Set’in iki ayrı kopyasında önce `cd56cb5` sürümünü, sonra yeni bağımsız AMXD’yi deneyin. Her koşumda yalnızca ilgili sürümü yükleyin. Piyano ve bas kanallarına aynı MIDI girişini verin. İki kanalın Post FX MIDI çıkışlarını ayrı kaydedin. Özgün MIDI kanalını doğrulamak için ham note-on ve note-off mesajlarını saklayın.
+`outputs/live13-test/` klasöründeki iki bağımsız AMXD’yi aynı Set’in ayrı kopyalarında deneyin. Her koşumda yalnızca ilgili sürümü yükleyin.
 
-| Koşum ve gözlemler | `cd56cb5` | Yeni AMXD |
+1. Önce `WhiteKeys Live 13 Host.amxd` (`cd56cb5`).
+2. Ardından `WhiteKeys Live 13 Host 2.amxd` (`5a001fc`).
+
+Piyano ve bas kanallarına aynı MIDI girişini verin. İki kanalın Post FX MIDI çıkışlarını ayrı kaydedin. Özgün MIDI kanalını doğrulamak için ham note-on ve note-off mesajlarını saklayın.
+
+| Koşum ve gözlemler | `cd56cb5` | `5a001fc` |
 |---|---|---|
 | Tarih, test eden, Set kopyası ve cihaz sürümü veya SHA-256 | Bekliyor | Bekliyor |
 | Live 13 ve Max sürümleri | Bekliyor | Bekliyor |

@@ -27,7 +27,7 @@ Kullanıcı, yol haritasının ilk aşaması için [#24 gereksinimlerini](https:
 3. [#27](https://github.com/Cemvegas/whitekeys-live12/issues/27) Otomatik keşfi koruyarak Set taramalarını ve LiveAPI okumalarını azalt.
 4. [#28](https://github.com/Cemvegas/whitekeys-live12/issues/28) Tek bağımsız AMXD’yi doğrula, kod incelemesini ve Live 13 kullanıcı kabulünü tamamla.
 
-[`Cemvegas/whitekeys-live12@c564dc6`](https://github.com/Cemvegas/whitekeys-live12/commit/c564dc6) için [sabit Set simülasyonu](../../test-sharing-performance.cjs) 32 normal kanalın her birinde parametresiz ve Rack içermeyen dört ek cihaz kullandı. Bir Host ve yedi Follower ayrı kanallardaydı. 40 hazırlık turundan sonra cihaz başına 20 tur ölçüldü.
+`Cemvegas/whitekeys-live12@c564dc6` için [sabit Set simülasyonu](../../test-sharing-performance.cjs) 32 normal kanalın her birinde parametresiz ve Rack içermeyen dört ek cihaz kullandı. Bir Host ve yedi Follower ayrı kanallardaydı. 40 hazırlık turundan sonra cihaz başına 20 tur ölçüldü.
 
 | Sekiz cihazın toplamı | `cd56cb5` | `c564dc6` |
 |---|---:|---:|
@@ -38,3 +38,13 @@ Kullanıcı, yol haritasının ilk aşaması için [#24 gereksinimlerini](https:
 [Geçiş simülasyonunda](../../test-sharing-adapter.cjs) Sol majörden La majöre geçiş sonrası ilk MIDI 60, Host ve Follower’da 69 verdi. Zamanlayıcı çalışmadan, önce Follower çalıştığında ve önce Host çalıştığında sonuç aynıydı. Tutulan 67 özgün MIDI kanalında kapandı.
 
 Bu deneyler gerçek Live gecikmesini veya takılmayı ölçmedi. [Live 13 karşılaştırması ve kullanıcı kararı](../../HOST-SONUC-FORMU.md) bekliyor.
+
+<a id="inceleme"></a>
+
+## 2026-12-31 · #28 kod incelemesi
+
+**Standards** incelemesindeki üç bulgu `Cemvegas/whitekeys-live12@af4a73a` ile düzeltildi. Taramayı yapan cihaz değişince LiveAPI nesneleri yeniden kullanılıyor. Devirden hemen sonra yeni Host kapatılınca eski Host yeniden etkinleşmiyor. Başka Set’ten gelen cihazın taramasında da tüm kayıtlar bekleniyor. [Paylaşım ve performans testleri](../../test-sharing-performance.cjs) geçti.
+
+**Spec** incelemesinin dört bulgusundan biri aynı kayıt sorunuydu. Follower kopyası da artık tüm kimlik onaylarını bekliyor. `Cemvegas/whitekeys-live12@9226477` ile [adaptör testleri](../../test-sharing-adapter.cjs), Follow WhiteKeys’e geçen veya geçersiz kayıt yükleyen Host’un gecikmiş yayınlarının reddedildiğini doğruladı. `Cemvegas/whitekeys-live12@f1da306` sürümünde erken Host veya Scale Source seçimi kimlik atamasını durdurabiliyordu.
+
+`Cemvegas/whitekeys-live12@594be0a` atama sırasında erken seçimleri ve kuyruktaki Host taleplerini engelledi. Üç cihazda atama sürerken bağımsız Host devri geçti. Altı zamanlayıcı sırasının hiçbirinde dört Spec sorunu tekrarlanmadı. `Cemvegas/whitekeys-live12@5a001fc` iki bakım önerisiyle gam karşılaştırmasını ve yayın başlatmayı ortak işlevlere taşıdı. [Kontroller](../../check.py) geçti. Simülasyonda 0 tekrar, 1 tarama ve 339 okuma ölçüldü. İlk MIDI 60 her iki cihazda 69 verdi. Tutulan 67 özgün kanalında kapandı. [Live 13 kabulü](../../HOST-SONUC-FORMU.md) kullanıcıyı bekliyor.
