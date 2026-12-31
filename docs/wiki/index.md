@@ -9,6 +9,7 @@
 - 2026-12-31 · [A seçeneği, piyano görünümü](akilli-klavye.md) — Kullanıcı, fiziksel tuşu ve o tuştan çıkacak notayı aynı piyano tuşunda gösteren tasarımı seçti.
 - 2026-12-31 · [Play ve Edit](akilli-klavye.md#play-edit) — Kullanıcı, çıkan notayı dinlemek ve gamı düzenlemek için iki görünüm arasında geçişi onayladı.
 - 2026-12-31 · [Oktav takibi](akilli-klavye.md#oktav-takibi) — Play etiketleri son basılan fiziksel beyaz tuşun oktavını takip edecek.
+- 2026-12-31 · [İkinci aşamanın onayı](akilli-klavye.md#ikinci-asama) — [#29](https://github.com/Cemvegas/whitekeys-live12/issues/29) kapsamındaki dört iş, bağımlılıkları, otomatik kontroller ve Live 13 kullanıcı kabulü.
 
 ## Host ve Follower
 
