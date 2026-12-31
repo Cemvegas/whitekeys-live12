@@ -163,7 +163,7 @@ function identityProtectsRole(s){
     return false;
 }
 // Advance only this device's assignment; model feedback updates record synchronously.
-// Return null while rolling back, so no directory or snapshot can escape that poll.
+// Hold the directory and snapshots until all assignments clear or roll back.
 function advanceIdentity(table,s){
     // Mark ALL claimants blocked before exposing any source directory.
     var own=group(s.entries,record[1]);if(own.length>1&&record[12]!==1){send('sharingblocked',1);s.entries[runtime].record=record;write(table);}
@@ -175,24 +175,35 @@ function advanceIdentity(table,s){
         if(tx.cancelled){
             var old=tx.original[runtime];send('sharingblocked',1);if(record[1]!==old.id||record[4]!==old.host){send('sharingidentity',old.id,old.host);s.entries[runtime].record=record;}
             var rolledBack=true;for(r in tx.original)if(s.entries[r]&&(s.entries[r].record[1]!==tx.original[r].id||s.entries[r].record[4]!==tx.original[r].host))rolledBack=false;
-            if(rolledBack){if(tx.roleBefore&&s.role&&s.role.generation===tx.roleBefore.generation)s.role=tx.roleBefore;delete s.transactions[t];}write(table);send('sharingdirectory','[]');return null;
+            if(rolledBack){if(tx.roleBefore&&s.role&&s.role.generation===tx.roleBefore.generation)s.role=tx.roleBefore;delete s.transactions[t];}write(table);send('sharingdirectory','[]');return false;
         }
         var a=tx.assignments[runtime];if(record[1]!==a.id||record[4]!==a.host){send('sharingidentity',a.id,a.host);s.entries[runtime].record=record;write(table);}
         var applied=true;for(r in tx.assignments)if(s.entries[r].record[1]!==tx.assignments[r].id||s.entries[r].record[4]!==tx.assignments[r].host)applied=false;
         if(applied){tx.committed=1;if(lastResolution!==t){lastResolution=t;transportEpoch=uid();revision=0;s.entries[runtime].epoch=transportEpoch;s.entries[runtime].revision=revision;}write(table);send('sharingblocked',0);s.entries[runtime].record=record;write(table);}
         var cleared=applied;for(r in tx.assignments)if(s.entries[r].record[12]===1)cleared=false;
-        if(cleared){delete s.transactions[t];write(table);}
+        if(!cleared){
+            send('sharingrole',record[4],0);
+            send('sharingdirectory','[]');send('sharingstatus','Identity conflict');
+            return false;
+        }
+        delete s.transactions[t];write(table);
     }
-    return own;
+    return true;
 }
 
 function hosts(s){
     var result=[];
     for(var r in s.entries){
         var e=s.entries[r],v=e.record;
+        // An explicit choice (including Host off) supersedes preferences
+        // still present in peers that have not polled since the handoff.
+        if(s.role&&(s.role.runtime!==e.runtime||s.role.session!==e.session))continue;
         if(!e.excluded&&e.valid&&v[4]===1&&v[3]!=='WhiteKeys'&&v[12]!==1&&group(s.entries,v[1]).length===1)result.push(e);
     }
     return result;
+}
+function selectedHost(s,candidates){
+    return candidates.length===1&&!identityTransaction(s,candidates[0].runtime)?candidates[0]:null;
 }
 function registered(s,members){
     if(members.indexOf(runtime)<0)return false;
@@ -207,10 +218,7 @@ function connectedHost(s){
        own.record[1]!==record[1]||s.set!==record[2]||own.record[12]===1||record[12]===1||
        identityTransaction(s,runtime)||group(s.entries,record[1]).length!==1||
        !s.discovery||!registered(s,s.discovery.topology))return null;
-    var candidates=hosts(s),host=candidates[0];
-    if(candidates.length!==1||identityTransaction(s,host.runtime))return null;
-    if(s.role&&(s.role.runtime!==host.runtime||s.role.session!==host.session))return null;
-    return host;
+    return selectedHost(s,hosts(s));
 }
 function publishScale(){
     var table=read(),host=connectedHost(table[scope]);
@@ -237,7 +245,24 @@ function updateRevision(){
 // One scheduled native walk serves all adapters in this Set. Each keeps its
 // own deadline, so a missing scanner cannot stop discovery. Explicit actions
 // still inspect the live graph, including the separate identity commit check.
-var discoveryCountdown=0,seenCensus='';
+var discoveryCountdown=0,seenCensus='',seenPaths='';
+// Keep the potentially large native path list out of the table read on every
+// poll and scale edit. A peer needs it only when the native graph changes.
+function nativePathKey(){return 'paths_'+scope;}
+function scanSong(song,shared,scheduled){
+    nativeSeen={};
+    topology=census(song);
+    var paths=JSON.stringify(nativeSeen),key=nativePathKey();
+    var changed=!shared||bus[key]!==paths;
+    var generation=changed||scheduled===true?uid():shared.generation;
+    if(changed)bus[key]=paths;
+    return {topology:topology,generation:generation,pathsGeneration:changed?generation:shared.pathsGeneration};
+}
+function publishDiscovery(table,s,shared){
+    s.discovery=shared;
+    for(var r in s.entries)if(shared.topology.indexOf(r)<0)delete s.entries[r];
+    write(table);
+}
 function scheduledTick(){tick(true);}
 function tick(scheduled){
     try{
@@ -252,14 +277,13 @@ function tick(scheduled){
         }
         var newer=shared&&shared.generation!==seenCensus;
         if(scan||newer||--discoveryCountdown<=0){
-            nativeSeen={};
-            var song=currentSong();
+            var song=currentSong(),localScan=scan||!newer;
+            if(localScan)shared=scanSong(song,shared,scheduled);
+            else if(shared.pathsGeneration!==seenPaths)nativeSeen=JSON.parse(bus[nativePathKey()]);
+            // Location can add a device-specific parent to the local cache.
             label=location(api(runtime));
-            if(scan||!newer){
-                topology=census(song);
-                shared={topology:topology,generation:scheduled===true||!shared?uid():shared.generation};
-            }
-            pruneNativeApis();
+            if(localScan||shared.pathsGeneration!==seenPaths)pruneNativeApis();
+            seenPaths=shared.pathsGeneration;
             seenCensus=shared.generation;
             // A peer scheduled before the scanner sees its result one poll
             // later. Reserve that poll within the existing 20-poll deadline.
@@ -267,35 +291,31 @@ function tick(scheduled){
         }
         // The native result already includes a late device even if its anchor
         // has not restored. Keep the registration barrier closed until then.
-        if(!record||anchor<0){if(s){s.discovery=shared;write(table);}return;}
+        if(!record||anchor<0){if(s)publishDiscovery(table,s,shared);return;}
         if(!s){s={set:foreign?'':(record&&record[2]!=='unresolved'?record[2]:uid()),entries:{},transactions:{}};table[scope]=s;}
         if(!s.set&&!foreign)s.set=record[2]!=='unresolved'?record[2]:uid();
         if(foreign||(record[2]!=='unresolved'&&record[2]!==s.set)){
-            s.entries[runtime]={runtime:runtime,session:session,record:record,valid:0,label:label,excluded:1};write(table);
+            s.entries[runtime]={runtime:runtime,session:session,record:record,valid:0,label:label,excluded:1};
+            publishDiscovery(table,s,shared);
             send('sharingdirectory','[]');send('sharingstatus','Source unavailable - different Set');return;
         }
         if(!nativeReady)return;
-        s.discovery=shared;
         send('sharingcontext',s.set,session,runtime);
         // Registration barrier: every native enrolled device must be registered.
         // Identity allocation separately requires valid collision members.
         // A missing peer is pending, never proof that this device owns a copied UID.
         updateRevision();
         s.entries[runtime]={runtime:runtime,session:session,record:record,valid:validRecord,label:label,revision:revision,epoch:transportEpoch};
-        for(var r in s.entries)if(topology.indexOf(r)<0)delete s.entries[r];
-        var ready=registered(s,topology);
-        write(table);
-        if(!ready){send('sharingdirectory','[]');return;}
+        publishDiscovery(table,s,shared);
+        if(!registered(s,topology)){send('sharingdirectory','[]');return;}
         applyRole(s);write(table);
-        var own=advanceIdentity(table,s);if(!own)return;
-        var peers=[],selected=null,roleConflict=hosts(s).length>1;
-        for(r in s.entries){var entry=s.entries[r];if(entry.excluded)continue;var v=entry.record,g=group(s.entries,v[1]),blocked=v[12]===1||g.length>1||!entry.valid;
+        if(!advanceIdentity(table,s))return;
+        var peers=[],candidates=hosts(s),selected=selectedHost(s,candidates),roleConflict=candidates.length>1;
+        for(var r in s.entries){var entry=s.entries[r];if(entry.excluded)continue;var v=entry.record,g=group(s.entries,v[1]),blocked=v[12]===1||g.length>1||!entry.valid;
             if(identityTransaction(s,r))blocked=true;
-            var activeHost=!roleConflict&&v[4]===1&&!blocked;
-            var p={id:v[1],set:s.set,session:entry.epoch,host:activeHost?1:0,kind:v[3],blocked:blocked?1:0,label:entry.label,transfer:s.role&&s.role.generation?s.role.generation:''};peers.push(p);
-            if(activeHost&&v[3]!=='WhiteKeys')selected=entry;
+            var p={id:v[1],set:s.set,session:entry.epoch,host:entry===selected?1:0,kind:v[3],blocked:blocked?1:0,label:entry.label,transfer:s.role&&s.role.generation?s.role.generation:''};peers.push(p);
         }
-        send('sharingrole',record[4],!roleConflict&&record[4]===1&&record[12]!==1&&own.length===1&&validRecord?1:0);
+        send('sharingrole',record[4],selected===s.entries[runtime]?1:0);
         send('sharingdirectory',JSON.stringify(peers));
         if(roleConflict)send('sharingstatus','Host conflict');
         var sourceGroup=record[6]?group(s.entries,record[6]):[];if(sourceGroup.length>1||sourceGroup.some(function(e){return e.record[12]===1;}))send('sharingstatus','Identity conflict');
@@ -310,5 +330,19 @@ function tick(scheduled){
         send('sharingdirectory','[]');post('WhiteKeys sharing unavailable: '+e.message+'\n');
     }
 }
-function dispose(){for(var path in nativeApis){try{nativeApis[path].id=0;}catch(e){}}nativeApis={};nativeSeen={};parameterNames={};lastMessages={};if(poll){poll.cancel();poll=null;}if(scope&&runtime){var table=read();if(table[scope]){delete table[scope].entries[runtime];if(!Object.keys(table[scope].entries).length)delete table[scope];write(table);}}runtime='';nativeReady=false;}
+function dispose(){
+    for(var path in nativeApis){try{nativeApis[path].id=0;}catch(e){}}
+    nativeApis={};nativeSeen={};parameterNames={};lastMessages={};seenCensus='';seenPaths='';
+    if(poll){poll.cancel();poll=null;}
+    if(scope&&runtime){
+        var table=read();
+        if(table[scope]){
+            delete table[scope].entries[runtime];
+            if(!Object.keys(table[scope].entries).length)delete table[scope];
+            write(table);
+        }
+        if(!table[scope])delete bus[nativePathKey()];
+    }
+    runtime='';nativeReady=false;
+}
 function notifydeleted(){dispose();}

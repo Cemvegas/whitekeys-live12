@@ -71,6 +71,54 @@ for(const count of [8,4,2,1]){
  console.log('First and late Follow, Local return, reactivation and delayed Host handoff passed');
 }
 
+// Handoff and deactivation can both happen before the previous Host's next
+// poll. Its old publication must no longer be eligible in either delivery path.
+{
+ const {make,record,run,reset,last}=require('./sharing-test-fixture.cjs');
+ reset();
+ const delayed=[];
+ const host=make(500,record('A',1,7),{deliverNamed:send=>delayed.push(send)});
+ const follower=make(501,[4,'B','set-A','WhiteKeys',0,'set-A','A','Piano',2,2741,'Major',0]);
+ const next=make(502,record('C',0,2));
+ for(const d of [host,follower,next])d.transport.init();
+ run();
+ host.state.rootselect(9);
+ next.state.hostselect(1);
+ next.state.hostselect(0);
+ follower.transport.pollOnce();
+ assert.deepEqual(follower.note(),[144,67,90,128,67,23],'Polling must not revive the former Host');
+ assert.equal(last(follower.ui,'source_status'),'Waiting for Host');
+ delayed.pop()();
+ assert.deepEqual(follower.note(),[144,67,90,128,67,23]);
+ next.state.hostselect(1);
+ follower.transport.pollOnce();
+ assert.deepEqual(follower.note(),[144,62,90,128,62,23],'The accepted Host can play before the old Host polls');
+}
+
+// A copy can finish its assignment before the incumbent acknowledges it.
+// No Follower in that transaction is connected during the intervening polls.
+{
+ const {make,record,run,reset,last,devices}=require('./sharing-test-fixture.cjs');
+ reset();
+ const host=make(100,record('host',1,7));
+ const follower=make(101,[4,'follower','set-A','WhiteKeys',0,'set-A','host','Piano',2,2741,'Major',0]);
+ host.transport.init();follower.transport.init();run();
+ const copy=make(102,Array.from(follower.state.getvalueof()));
+ copy.transport.init();
+ host.state.rootselect(9);
+ for(const d of devices)d.transport.pollOnce();
+ assert.equal(last(follower.ui,'source_status'),'Identity conflict');
+ assert.deepEqual(copy.note(),[144,67,90,128,67,23],'An unacknowledged copy retains the last Sounding Scale');
+ assert.doesNotMatch(last(copy.ui,'source_status'),/^Following /);
+ host.state.rootselect(11);
+ for(const d of [follower,copy])assert.deepEqual(d.note(),[144,67,90,128,67,23]);
+ for(const d of devices)d.transport.pollOnce();
+ for(const d of [follower,copy]){
+  assert.match(last(d.ui,'source_status'),/^Following /);
+  assert.deepEqual(d.note(),[144,71,90,128,71,23]);
+ }
+}
+
 // An invalid Follower copy keeps identity assignment blocked until restore completes.
 {
  const {make,record,run,reset,last}=require('./sharing-test-fixture.cjs');
@@ -112,8 +160,12 @@ assert.equal(uiMessages-initialMessages,0,'Unchanged discovery must not continuo
 console.log('Idle native allocation/enrollment/panel regression passed');
 // A larger Set stabilizes after discovery too; parameter count must not multiply
 // native construction or unchanged UI work on subsequent scheduled polls.
-graph[10].devices.push('id',200);graph[200]={name:['Instrument'],canonical_parent:['id',10],parameters:[],can_have_chains:[0]};
-for(let i=0;i<64;i++){graph[200].parameters.push('id',2000+i);graph[2000+i]={name:['Parameter '+i]};}
+function addInstrument(nodes){
+ nodes[10].devices.push('id',200);
+ nodes[200]={name:['Instrument'],canonical_parent:['id',10],parameters:[],can_have_chains:[0]};
+ for(let i=0;i<64;i++){nodes[200].parameters.push('id',2000+i);nodes[2000+i]={name:['Parameter '+i]};}
+}
+addInstrument(graph);
 for(let i=0;i<20;i++)scheduled();const expanded=constructors,expandedNames=parameterNameQueries,expandedMessages=uiMessages;
 for(let i=0;i<20;i++)scheduled();assert.equal(constructors-expanded,0);assert.equal(parameterNameQueries-expandedNames,0);assert.equal(uiMessages-expandedMessages,0);
 console.log('64-parameter Set: zero additional native objects/name reads/unchanged panel messages passed');
@@ -121,6 +173,47 @@ const removed=nativeHandles.filter(h=>h.id===200||(h.id>=2000&&h.id<2064));asser
 console.log('Removed device and all 64 parameter handles released passed');
 context.dispose();const beforeReinit=constructors;context.init();assert.ok(constructors>beforeReinit,'Reinitialization must obtain fresh native handles');
 console.log('Fresh native handles on device reinitialization passed');
+
+// Either device can run the next scheduled discovery. Adopting a peer's
+// result must preserve the local handles needed when this device scans again.
+{
+ const {make,record,reset,nativeGraph}=require('./sharing-test-fixture.cjs');
+ reset();
+ const handles=[],scanners=new Set();
+ let names=0;
+ function observe(runtime){
+  return (event,handle,property)=>{
+   if(event==='construct')handles.push(handle);
+   if(property==='name'&&handle.id>=1000)names++;
+   if(property==='tracks')scanners.add(runtime);
+  };
+ }
+ const order=[make(100,record('piano',1,7),{observe:observe(100)}),
+              make(101,record('bass',0),{observe:observe(101)})];
+ const {nodes}=nativeGraph();
+ addInstrument(nodes);
+ function poll(rounds){for(let i=0;i<rounds;i++)for(const d of order)d.transport.pollOnce();}
+ for(const d of order)d.transport.init();
+ const initial=handles.length,initialNames=names;
+ scanners.clear();
+ for(let period=0;period<7;period++){poll(19);order.reverse();}
+ assert.equal(scanners.size,2,'Both adapters must run a scheduled native discovery');
+ console.log(JSON.stringify({scenario:'Two rotating scanners, seven 19-poll periods',additionalNativeObjects:handles.length-initial,repeatedParameterNames:names-initialNames}));
+ assert.deepStrictEqual([handles.length-initial,names-initialNames],[0,0],
+  'Rotating discovery must not reconstruct handles or reread stable parameter names');
+ // Keep one scanner first from now on. The other still owns native handles.
+ const removedParam=handles.filter(h=>h.id===2063);
+ const remaining=handles.filter(h=>h.id===200||(h.id>=2000&&h.id<2063));
+ assert.equal(removedParam.length,2);
+ assert.equal(remaining.length,128);
+ nodes[200].parameters.splice(-2);
+ poll(20);
+ assert.ok(removedParam.every(h=>h.id===0),'Both adapters release the removed parameter');
+ assert.ok(remaining.every(h=>h.id!==0),'A parameter change preserves all remaining handles');
+ nodes[10].devices.splice(-2);
+ poll(20);
+ assert.ok(remaining.every(h=>h.id===0),'Both adapters release the removed instrument and its parameters');
+}
 
 // Count work across the complete Set, then repeat over several discovery cycles.
 {
@@ -196,6 +289,44 @@ console.log('Fresh native handles on device reinitialization passed');
  assert.deepEqual(follower.note(),[144,69,90,128,69,23]);
 }
 
+// A device from a different Set counts as registered, but its native scan
+// can also reveal another device whose registration is still pending.
+{
+ const {nativeGraph,make,last}=require('./sharing-test-fixture.cjs');
+ const {devices:[host,follower],poll}=setupLargeSet(2);
+ poll(40);
+ nativeGraph().enroll(690);
+ const foreign=make(695,[4,'alien','other-set','Local',1,'','','',2,2741,'Major',0],{anchor:88});
+ foreign.transport.init();
+ host.state.rootselect(9);
+ assert.deepEqual(follower.note(),[144,67,90,128,67,23],'Every native scan must hold the registration barrier closed');
+ follower.transport.pollOnce();
+ assert.equal(last(follower.ui,'source_status'),'Waiting for Host');
+ nativeGraph().remove(690);
+ poll(20);
+ assert.deepEqual(follower.note(),[144,69,90,128,69,23]);
+ assert.match(last(foreign.ui,'source_status'),/different Set/);
+}
+
+// A completed discovery also retires a missing Host before a Follower polls,
+// even when the scanning device itself belongs to another Set.
+{
+ const {reset,make,record,run,remove,last}=require('./sharing-test-fixture.cjs');
+ reset();
+ const delayed=[];
+ const host=make(500,record('host',1,7),{deliverNamed:send=>delayed.push(send)});
+ const follower=make(501,[4,'follower','set-A','WhiteKeys',0,'set-A','host','Piano',2,2741,'Major',0]);
+ host.transport.init();follower.transport.init();run();
+ host.state.rootselect(9);
+ remove(500);
+ const foreign=make(502,[4,'alien','other-set','Local',1,'','','',2,2741,'Major',0],{anchor:88});
+ foreign.transport.init();
+ delayed.pop()();
+ assert.deepEqual(follower.note(),[144,67,90,128,67,23],'A removed Host cannot deliver its delayed publication');
+ follower.transport.pollOnce();
+ assert.equal(last(follower.ui,'source_status'),'Waiting for Host');
+}
+
 // A new native device can be visible to an explicit Host action before its
 // adapter has registered. The rejected action must not leave stale membership.
 {
@@ -203,8 +334,9 @@ console.log('Fresh native handles on device reinitialization passed');
  const {devices:[host,follower,next],poll}=setupLargeSet(3);
  poll(40);
  const native=nativeGraph();
- native.enroll(840,{parent:103});
+ native.enroll(840);
  next.state.hostselect(1);
+ assert.equal(next.state.getvalueof()[4],0,'A pending native registration must prevent handoff');
  host.state.rootselect(9);
  assert.deepEqual(follower.note(),[144,67,90,128,67,23],'Hold publication while the native registration is pending');
  native.remove(840);

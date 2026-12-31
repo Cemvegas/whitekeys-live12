@@ -10,7 +10,7 @@ function createNativeGraph(){
  function append(parent,property,id){(nodes[parent][property]||(nodes[parent][property]=[])).push('id',id);}
  function container(id,name,parent,property){nodes[id]={name:[name],canonical_parent:['id',parent],devices:[]};append(parent,property,id);}
  function rack(id,parent){nodes[id]={name:['Rack'],canonical_parent:['id',parent],parameters:[],can_have_chains:[1],chains:[]};append(parent,'devices',id);}
- function enroll(id,{parent=10,markerName='WK enrollment',enrollmentReady=true}={}){
+ function enroll(id,{parent=nodes[1].tracks[1],markerName='WK enrollment',enrollmentReady=true}={}){
   nodes[id]={name:['WhiteKeys'],parameters:markerAutomatable&&enrollmentReady?['id',id+1000]:[],canonical_parent:['id',parent],can_have_chains:[0]};
   nodes[id+1000]={name:[markerName]};append(parent,'devices',id);
  }
@@ -29,7 +29,7 @@ function createNativeGraph(){
  function enrollment(id,ready){nodes[id].parameters=markerAutomatable&&ready?['id',id+1000]:[];}
  return {nodes,container,rack,enroll,enrollment,remove,liveAPI};
 }
-let graph=createNativeGraph(),data='',counter=0;const devices=[];
+let graph=createNativeGraph(),bus={},counter=0;const devices=[];
 // Simulate Max's named receive and its wired prepend, including sender loopback.
 // Delivery here is synchronous and does not measure inter-device latency in Live.
 function messnamed(name,...message){
@@ -50,7 +50,7 @@ function make(runtime,record,options={}){graph.enroll(runtime,options);const ui=
  const LiveAPI=graph.liveAPI(runtime,options,options.observe);
  const model={message(cmd,...a){options.onMessage?.(cmd,...a);state[cmd](...a);}};
  const anchor={message:(cmd,id)=>{if(cmd==='getid'&&!options.deferAnchor)transport.nativeanchor('id',options.anchor??99)}};
- transport={Global:function(){Object.defineProperty(this,'data',{get:()=>data,set:x=>data=x})},Date:class extends Date {getTime(){return 1000+counter++}},arrayfromargs:a=>Array.from(a),post:()=>{},outlet:()=>{},Task:function(callback){transport.pollOnce=callback;this.cancel=()=>{};this.schedule=()=>{};this.repeat=()=>{}},LiveAPI,patcher:{getnamed:n=>n==='song_anchor'?anchor:model}};
+ transport={Global:function(){return bus;},Date:class extends Date {getTime(){return 1000+counter++}},arrayfromargs:a=>Array.from(a),post:()=>{},outlet:()=>{},Task:function(callback){transport.pollOnce=callback;this.cancel=()=>{};this.schedule=()=>{};this.repeat=()=>{}},LiveAPI,patcher:{getnamed:n=>n==='song_anchor'?anchor:model}};
  transport.messnamed=options.deliverNamed?(...a)=>options.deliverNamed(()=>messnamed(...a)):messnamed;
  vm.createContext(transport);vm.runInContext(fs.readFileSync('whitekeys-sharing.js','utf8'),transport);transport.sharingstate(JSON.stringify({record:Array.from(state.getvalueof()),valid:1}));
 // Simulate the existing pattr @bindto model client: capture only on notification.
@@ -62,7 +62,7 @@ function menuItems(d){let a=[];for(const m of d.ui.conflict_menu||[]){if(m[0]===
 function last(ui,name){return (ui[name]||[]).filter(a=>a[0]==='set').at(-1)?.[1]}
 const record=(id,host,root=0)=>[4,id,'set-A','Local',host,'','','',root,2741,'Major',0];
 
-function reset(){graph=createNativeGraph();data='';devices.length=0;}
+function reset(){graph=createNativeGraph();bus={};devices.length=0;}
 function reorder(order){graph.nodes[10].devices=order.flatMap(id=>['id',Number(id)]);}
 // #24 benchmark: 32 ordinary tracks, each with four parameterless non-Rack devices.
 // Count at the native and model boundaries, including the Host's own model.
