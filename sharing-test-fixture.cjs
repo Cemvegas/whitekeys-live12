@@ -32,9 +32,11 @@ let graph=createNativeGraph(),data='',counter=0;const devices=[];
 function make(runtime,record,options={}){graph.enroll(runtime,options);const ui={},out=[],bytes=[];let transport,persisted=Array.from(record);
  const midi={arrayfromargs:a=>Array.from(a),outlet:(p,...a)=>{if(p===0)bytes.push(...a)},Task:function(){this.schedule=()=>{};this.cancel=()=>{}}};vm.createContext(midi);vm.runInContext(fs.readFileSync('whitekeys-midi.js','utf8'),midi);
  const state={arrayfromargs:a=>Array.from(a),notifyclients:()=>{persisted=Array.from(state.getvalueof());},patcher:{getnamed:n=>({message:(...a)=>{(ui[n]||(ui[n]=[])).push(a)}})},outlet:(p,...a)=>{if(Array.isArray(a[0]))a=a[0];if(p===0)midi[a[0]](...a.slice(1));if(p===2){out.push(a);if(transport)transport[a[0]](...a.slice(1));}}};vm.createContext(state);vm.runInContext(fs.readFileSync('whitekeys-state.js','utf8'),state);state.setvalueof(...record);
- const LiveAPI=graph.liveAPI(runtime,options);
+ const LiveAPI=graph.liveAPI(runtime,options,options.observe);
+ const model={message(cmd,...a){options.onMessage?.(cmd,...a);state[cmd](...a);}};
  const anchor={message:(cmd,id)=>{if(cmd==='getid'&&!options.deferAnchor)transport.nativeanchor('id',options.anchor??99)}};
- transport={Global:function(){Object.defineProperty(this,'data',{get:()=>data,set:x=>data=x})},Date:class extends Date {getTime(){return 1000+counter++}},arrayfromargs:a=>Array.from(a),post:()=>{},outlet:()=>{},Task:function(callback){transport.pollOnce=callback;this.cancel=()=>{};this.schedule=()=>{};this.repeat=()=>{}},LiveAPI,patcher:{getnamed:n=>n==='song_anchor'?anchor:{message:(cmd,...a)=>state[cmd](...a)}}};vm.createContext(transport);vm.runInContext(fs.readFileSync('whitekeys-sharing.js','utf8'),transport);transport.sharingstate(JSON.stringify({record:Array.from(state.getvalueof()),valid:1}));
+ transport={Global:function(){Object.defineProperty(this,'data',{get:()=>data,set:x=>data=x})},Date:class extends Date {getTime(){return 1000+counter++}},arrayfromargs:a=>Array.from(a),post:()=>{},outlet:()=>{},Task:function(callback){transport.pollOnce=callback;this.cancel=()=>{};this.schedule=()=>{};this.repeat=()=>{}},LiveAPI,patcher:{getnamed:n=>n==='song_anchor'?anchor:model}};
+ vm.createContext(transport);vm.runInContext(fs.readFileSync('whitekeys-sharing.js','utf8'),transport);transport.sharingstate(JSON.stringify({record:Array.from(state.getvalueof()),valid:1}));
 // Simulate the existing pattr @bindto model client: capture only on notification.
  // The initial blob is the previously saved input; this does not model Max disk storage.
  const d={state,transport,ui,out,bytes,midi,saved(){return persisted.slice();},note(){bytes.length=0;midi.note(144,60,90);midi.note(128,60,23);return bytes.slice()}};devices.push(d);return d;
@@ -46,4 +48,31 @@ const record=(id,host,root=0)=>[4,id,'set-A','Local',host,'','','',root,2741,'Ma
 
 function reset(){graph=createNativeGraph();data='';devices.length=0;}
 function reorder(order){graph.nodes[10].devices=order.flatMap(id=>['id',Number(id)]);}
-module.exports={createNativeGraph,nativeGraph:()=>graph,reorder,make,run,menuItems,last,record,reset,devices,remove(runtime){graph.remove(Number(runtime));const index=devices.findIndex(d=>String(d.transport.runtime)===String(runtime));if(index>=0)devices.splice(index,1);}};
+// #24 benchmark: 32 ordinary tracks, each with four parameterless non-Rack devices.
+// Count at the native and model boundaries, including the Host's own model.
+function setupLargeSet(deviceCount=8){
+ reset();
+ graph.nodes[1].tracks=[];
+ const counters={gets:0,scans:0,snapshots:0};
+ function observe(event,handle,property){
+  if(event==='get'){counters.gets++;if(property==='tracks')counters.scans++;}
+ }
+ function onMessage(cmd){if(cmd==='sharingsnapshot')counters.snapshots++;}
+ for(let i=0;i<32;i++){
+  const parent=100+i;
+  graph.container(parent,'Track '+(i+1),1,'tracks');
+  for(let j=0;j<4;j++){
+   const id=300+4*i+j;
+   graph.nodes[parent].devices.push('id',id);
+   graph.nodes[id]={name:['Instrument'],canonical_parent:['id',parent],parameters:[],can_have_chains:[0]};
+  }
+  if(i<deviceCount){
+   const saved=i===0?record('large-host',1,7):[4,'large-follow-'+i,'set-A','WhiteKeys',0,'set-A','large-host','Track 1',0,2741,'Major',0];
+   make(500+i,saved,{parent,observe,onMessage});
+  }
+ }
+ for(const d of devices)d.transport.init();
+ function poll(n){for(let i=0;i<n;i++)for(const d of devices)d.transport.pollOnce();}
+ return {devices,counters,poll};
+}
+module.exports={setupLargeSet,createNativeGraph,nativeGraph:()=>graph,reorder,make,run,menuItems,last,record,reset,devices,remove(runtime){graph.remove(Number(runtime));const index=devices.findIndex(d=>String(d.transport.runtime)===String(runtime));if(index>=0)devices.splice(index,1);}};
