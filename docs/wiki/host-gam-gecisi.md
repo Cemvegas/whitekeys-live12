@@ -59,4 +59,4 @@ Kullanıcı, Host 2 ile ilgili soruya “şu an takılma yok” yanıtını verd
 
 ## 2026-12-31 · #28 Host’u beklerken son gam
 
-[`Cemvegas/whitekeys-live12@5a001fc`](https://github.com/Cemvegas/whitekeys-live12/commit/5a001fc) simülasyonunda Host devrinden sonra son `notifyclients()` kaydıyla açılan bas, Host’u beklerken MIDI 60 için beklenen 62 yerine 69 verdi. Kullanıcı bu kayıt hatasının da düzeltilmesini istedi. [`8faab34` düzeltmesiyle](https://github.com/Cemvegas/whitekeys-live12/commit/8faab34) simülasyonda bas beklerken 62, yeniden bağlanıp Mi majöre geçince 64 verdi. [Live 13 kabulü](../../HOST-SONUC-FORMU.md) bekliyor.
+`Cemvegas/whitekeys-live12@5a001fc` simülasyonunda Host devrinden sonra son `notifyclients()` kaydıyla açılan bas, Host’u beklerken MIDI 60 için beklenen 62 yerine 69 verdi. Kullanıcı bu kayıt hatasının da düzeltilmesini istedi. `Cemvegas/whitekeys-live12@8faab34` düzeltmesiyle simülasyonda bas beklerken 62, yeniden bağlanıp Mi majöre geçince 64 verdi. [Live 13 kabulü](../../HOST-SONUC-FORMU.md) bekliyor.
