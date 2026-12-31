@@ -4,6 +4,8 @@
 
 **Kullanıcı kararı bekleniyor.** Takılma eski bir sürümde bildirildi. [Karşılaştırma sürümü `cd56cb5`](https://github.com/Cemvegas/whitekeys-live12/commit/cd56cb5) ile aynı sorun henüz doğrulanmadı.
 
+**2026-12-31 · İlk gözlem** — Kullanıcı, Host 2 ile ilgili soruya “şu an takılma yok” yanıtını verdi. Aynı oturumda açık olan Live 13.0b26 Beta, birlikte gelen Max 9.2.1 bileşenlerini kullanıyordu. Açılış, çalma ve gam değişimi için ayrı sonuçlar henüz bildirilmedi.
+
 `outputs/live13-test/` klasöründeki iki bağımsız AMXD’yi aynı Set’in ayrı kopyalarında deneyin. Her koşumda yalnızca ilgili sürümü yükleyin.
 
 1. Önce `WhiteKeys Live 13 Host.amxd` (`cd56cb5`).

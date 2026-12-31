@@ -48,3 +48,9 @@ Bu deneyler gerçek Live gecikmesini veya takılmayı ölçmedi. [Live 13 karş�
 **Spec** incelemesinin dört bulgusundan biri aynı kayıt sorunuydu. Follower kopyası da artık tüm kimlik onaylarını bekliyor. `Cemvegas/whitekeys-live12@9226477` ile [adaptör testleri](../../test-sharing-adapter.cjs), Follow WhiteKeys’e geçen veya geçersiz kayıt yükleyen Host’un gecikmiş yayınlarının reddedildiğini doğruladı. `Cemvegas/whitekeys-live12@f1da306` sürümünde erken Host veya Scale Source seçimi kimlik atamasını durdurabiliyordu.
 
 `Cemvegas/whitekeys-live12@594be0a` atama sırasında erken seçimleri ve kuyruktaki Host taleplerini engelledi. Üç cihazda atama sürerken bağımsız Host devri testi geçti. Erken Host ve kaynak seçimi senaryoları altı çalışma sırasının tamamında geçti. Dört Spec bulgusu kapandı. `Cemvegas/whitekeys-live12@5a001fc` iki bakım önerisiyle gam karşılaştırmasını ve yayın başlatmayı ortak işlevlere taşıdı. [Kontroller](../../check.py) geçti. Simülasyonda 0 tekrar, 1 tarama ve 339 okuma ölçüldü. İlk MIDI 60 her iki cihazda 69 verdi. Tutulan 67 özgün kanalında kapandı. [Live 13 kabulü](../../HOST-SONUC-FORMU.md) kullanıcıyı bekliyor.
+
+<a id="host-2-ilk-gozlem"></a>
+
+## 2026-12-31 · #28 Host 2 için ilk kullanıcı gözlemi
+
+Kullanıcı, Host 2 ile ilgili soruya “şu an takılma yok” yanıtını verdi. [Sürüm karşılaştırması, MIDI testleri ve kabul kararı](../../HOST-SONUC-FORMU.md) bekliyor.

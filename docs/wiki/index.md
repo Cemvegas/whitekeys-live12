@@ -9,3 +9,4 @@
 - 2026-12-31 · [Gam değişiminin zamanlaması](host-gam-gecisi.md) — Kullanıcı vuruş veya ölçü beklemeden geçişi ve basılı notaların özgün seslerinde kapanmasını seçti.
 - 2026-12-31 · [Onaylanan işler ve simülasyon sonuçları](host-gam-gecisi.md#ilk-asama) — [#24](https://github.com/Cemvegas/whitekeys-live12/issues/24) kapsamındaki ölçümler ve bekleyen Live 13 kullanıcı kabulü.
 - 2026-12-31 · [#28 kod incelemesi](host-gam-gecisi.md#inceleme) — Standards ve Spec bulguları, düzeltmeler ve regresyon testleri.
+- 2026-12-31 · [#28 Host 2 için ilk kullanıcı gözlemi](host-gam-gecisi.md#host-2-ilk-gozlem) — Kullanıcı o anda takılma olmadığını bildirdi.
