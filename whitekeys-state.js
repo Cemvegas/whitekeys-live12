@@ -175,7 +175,11 @@ function toggle(pc) {
 }
 // Edit auditions a raw pitch class. Play has already received the full mapped MIDI note.
 function audition(pc) { pc=Number(pc);if(integer(pc,0,11))playnote(60+pc); }
-function playnote(n) { n=Number(n);if(integer(n,0,127))outlet(0,'audition',n); }
+function playnote(n,input) {
+    n=Number(n);if(!integer(n,0,127))return;
+    if(integer(input,0,127))outlet(0,'audition',n,input);
+    else outlet(0,'audition',n);
+}
 // Keep the fixed note count and source warnings visible. Budget only the user-supplied
 // part of each 10 pt label, reserving more room for wide glyphs. Preserve full names in state.
 function shortLabel(value,budget) {
@@ -214,10 +218,10 @@ function render() {
     var mapping=[activeRoot,mask(active),black].join('|');
     if(mapping!==mappingSignature){
         mappingSignature=mapping;
-        outlet(1,['view',activeRoot,mask(active)]);
         outlet(0,'blackkeys',black);
         outlet(0,['configure',activeRoot].concat(active));
-        outlet(0,'keymap',60);
+        outlet(0,'keymap');
+        outlet(1,['view',activeRoot,mask(active)]);
     }
     // Configure local MIDI before a named notification can re-enter this device.
     // V4 stores the selected Host and Sounding Scale. Session and revision stay transient.

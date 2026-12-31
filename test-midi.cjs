@@ -32,10 +32,12 @@ for (const reset of [c=>c.panic(),c=>c.feed([255])]) {
 // #5: Real keyboard/model/MIDI messages connected at their public Max outlets.
 const patch=JSON.parse(fs.readFileSync(__dirname+'/WhiteKeys Live 12.maxpat')).patcher;
 const boxes=Object.fromEntries(patch.boxes.map(({box})=>[box.id,box]));
-function instrument(onKeyboardMessage){
+function instrument(onKeyboardMessage,onPanelSet){
  let key,state,midi,scene,ink,shape,point,size;
  const ui={},changes={saved:0,shared:0};
- const patcher={getnamed:n=>({message:(command,value)=>{if(command==='set')ui[n]=value}})};
+ const patcher={getnamed:n=>({message:(command,value)=>{
+  if(command==='set'){ui[n]=value;if(onPanelSet)onPanelSet(n,value)}
+ }})};
  const graphics={
   init(){},redraw(){},select_font_face(){},set_line_width(){},
   set_source_rgba(...a){ink=a},set_source(pattern){ink=pattern.stops},
@@ -121,19 +123,20 @@ eq(piano.labels.filter(l=>l.text==='↑'&&l.x>260&&l.x<284).length,1);
 eq(played.ui.root_status,'Root +1 oct  A → D↑');
 
 // A Play click auditions exactly one mapped pitch, including notes above the input octave.
-function auditionAt(d,x,y,pitch,option=0){
+function auditionAt(d,x,y,pitch,option=0,during){
  const tasks=d.midi.tasks;
  const n=tasks.length;
  d.hit(x,y,option);
  eq(d.midi.take(),[144,pitch,96]);
  eq(tasks.length,n+1);eq(tasks[n].delay,240);
+ if(during)during();
  tasks[n].run();eq(d.midi.take(),[128,pitch,0]);
 }
 played.state.hostselect(1);
 const onHost=played.saved(),priorChanges={...played.changes};
 for(const [i,pitch] of [62,65,67,69,72,74,77].entries()){
- auditionAt(played,centers[i]+14,79,pitch);
- eq(faceAt(played.paint(),centers[i],43),[255,190,87]);
+ auditionAt(played,centers[i]+14,79,pitch,0,()=>eq(faceAt(played.paint(),centers[i],43),[255,190,87]));
+ eq(playLights(played),[]);
  if(i===2)eq(played.ui.key_status,'Key E → G · Degree 3');
  if(i===5)eq(played.ui.key_status,'Key A → D↑ · Degree 1');
 }
@@ -142,8 +145,8 @@ eq(played.saved(),onHost);eq(played.changes,priorChanges);
 // The black caps win hit testing above the white keys. Ignore crosses them out.
 const blackKeys=pentatonic();
 for(const [x,pitch] of [[62,61],[109,63],[204,66],[251,68],[298,70]]){
- auditionAt(blackKeys,x,48,pitch);
- eq(faceAt(blackKeys.paint(),x-14,16),[255,190,87]);
+ auditionAt(blackKeys,x,48,pitch,0,()=>eq(faceAt(blackKeys.paint(),x-14,16),[255,190,87]));
+ eq(playLights(blackKeys),[]);
 }
 eq(blackKeys.ui.key_status,'Key Bb → Bb · Pass');
 blackKeys.state.blackselect(1);
@@ -502,3 +505,210 @@ for(const panic of [true,false]) {
  ]);
 }
 console.log(checks+' total assertions including physical Scale Keyboard messages');
+
+// #32: Physical E follows Continuous Degrees across octaves. The labels,
+// next Root and Play click all move together, even after note-off.
+function outputs(d){return d.paint().labels.filter(l=>l.size===17).map(l=>l.text)}
+{
+ const d=pentatonic();
+ d.midi.feed([147,64,88]);
+ eq(d.midi.take(),[147,67,88]);
+ eq(d.ui.key_status,'Key E → G · Degree 3');
+ eq(d.ui.root_status,'Root +1 oct  A → D↑');
+ d.midi.feed([147,76,94]);
+ eq(d.midi.take(),[147,84,94]);
+ eq(outputs(d),['G','A','C','D','F','G','A']);
+ eq(d.ui.key_status,'Key E → C↑ · Degree 5');
+ eq(d.ui.root_status,'Root +1 oct  F → D↑');
+ eq(d.paint().labels.filter(l=>l.text==='↑'&&l.x>166&&l.x<190).length,1);
+ d.midi.feed([147,76,0]);
+ eq(d.midi.take(),[147,84,0]);
+ auditionAt(d,133,79,84);
+ auditionAt(d,180,79,86);
+ d.midi.feed([131,64,39,147,52,86]);
+ eq(d.midi.take(),[131,67,39,147,50,86]);
+ eq(d.ui.key_status,'Key E → D · Degree 1');
+ eq(d.ui.root_status,'Root  C3 (60) → D↑');
+ eq(d.paint().labels.some(l=>l.text==='↑'),false);
+ d.midi.feed([131,52,42]);
+ eq(d.midi.take(),[131,50,42]);
+ auditionAt(d,133,79,50);
+}
+
+// Presses in Edit count too. A black key, a new Sounding Scale, a screen
+// audition and a source warning all preserve the last white input octave.
+{
+ const d=instrument();
+ d.select('edit');
+ d.midi.feed([145,76,81,144,61,90]);
+ eq(d.midi.take(),[145,76,81,144,61,90]);
+ d.state.livescale(2,'Minor Pentatonic',1,0,3,5,7,10);
+ d.state.blackselect(1);
+ d.state.apistatus('Offline');
+ auditionAt(d,133,79,64,1);
+ d.select('play');
+ eq(d.ui.source_status,'Live unavailable');
+ eq(d.ui.status_label,'Playing: D Minor Pentatonic (5 notes)');
+ eq(outputs(d),['G','A','C','D','F','G','A']);
+ eq(d.ui.key_status,'Key E → C↑ · Degree 5');
+ eq(d.ui.root_status,'Root +1 oct  F → D↑');
+ d.midi.feed([129,76,28,128,61,37,144,49,88,49,0]);
+ eq(d.midi.take(),[129,76,28,128,61,37]);
+ auditionAt(d,133,79,84);
+ d.state.livescale(0,'Major',1,...major);
+ eq(d.ui.source_status,'Following Live');
+ eq(d.ui.status_label,'Playing: C Major (7 notes)');
+ eq(d.ui.root_status,'Root  C5 (84) → C↑');
+ d.midi.feed([144,76,85,128,76,40]);
+ eq(d.midi.take(),[144,76,85,128,76,40]);
+}
+
+// Readouts remember the choice. Play lights remember only sounding input
+// owners in this exact octave, while Edit lights remember sounding outputs.
+function playLights(d){
+ const scene=d.paint();
+ return scene.labels.filter(l=>l.y===21&&faceAt(scene,l.x,l.size===10?16:43).join()==='255,190,87')
+  .map(l=>l.text);
+}
+function editLights(d){
+ const scene=d.paint();
+ return scene.labels.filter(l=>faceAt(scene,l.x,l.y-6).join()==='247,194,105').map(l=>l.text);
+}
+{
+ const d=pentatonic(),saved=d.saved(),changes={...d.changes};
+ d.midi.feed([147,64,91,76,89,77,95]);
+ eq(d.midi.take(),[147,67,91,147,84,89,147,86,95]);
+ eq(playLights(d),['E','F']);
+ d.select('edit');eq(editLights(d),['C','D','G']);
+ d.midi.feed([147,76,0]);eq(d.midi.take(),[147,84,0]);
+ d.select('play');eq(playLights(d),['F']);
+ d.midi.feed([131,77,31]);eq(d.midi.take(),[131,86,31]);
+ eq(outputs(d),['G','A','C','D','F','G','A']);
+ eq(playLights(d),[]);
+ d.midi.feed([144,61,82]);eq(d.midi.take(),[144,61,82]);eq(playLights(d),[]);
+ d.midi.feed([145,60,78]);eq(d.midi.take(),[145,62,78]);
+ eq(playLights(d),['C','E','C#']);
+ d.midi.feed([129,60,35,131,64,38,128,61,29]);
+ eq(d.midi.take(),[129,62,35,131,67,38,128,61,29]);
+ eq(playLights(d),[]);eq(d.saved(),saved);eq(d.changes,changes);
+}
+
+// C Minor: E and Eb share 63. Each timer releases only its own indication,
+// even if a remaining physical press prevents any raw MIDI note-off.
+{
+ const d=instrument();
+ d.state.livescale(0,'Minor',1,...minor);
+ d.midi.feed([144,64,80,63,83]);
+ eq(playLights(d),['E','Eb']);
+ d.hit(133,79);d.hit(109,48);
+ eq(d.midi.take(),[144,63,80,144,63,83,144,63,96,144,63,96]);
+ d.midi.feed([128,64,32]);
+ eq(playLights(d),['E','Eb']);
+ d.midi.tasks[0].run();eq(playLights(d),['Eb']);
+ d.midi.tasks[1].run();eq(playLights(d),['Eb']);
+ eq(d.midi.take(),[]);
+ d.select('edit');eq(editLights(d),['Eb']);
+ d.hit(109,48,1);d.hit(109,48,1);
+ eq(d.midi.take(),[144,63,96,144,63,96]);
+ d.midi.tasks[2].run();eq(d.ui.key_status,'Audition Eb');
+ d.midi.tasks[3].run();eq(d.ui.key_status,'Scale locked');
+ eq(editLights(d),['Eb']);eq(d.midi.take(),[]);
+ d.midi.feed([128,63,47]);eq(d.midi.take(),[128,63,47]);
+ eq(editLights(d),[]);d.select('play');eq(playLights(d),[]);
+}
+
+// A silent white press still sets the octave. The first reachable Root can
+// be many octaves away at the bottom, and absent at the top.
+{
+ const d=instrument();d.state.livescale(0,'Custom',1,0);
+ d.midi.feed([144,0,81,0,0]);
+ eq(d.midi.take(),[]);eq(playLights(d),[]);
+ eq(outputs(d),['—','—','—','—','—','—','—']);
+ eq(d.ui.root_status,'Root  E2 (52) → C↑');
+ d.midi.feed([144,50,81]);
+ eq(d.midi.take(),[]);eq(playLights(d),[]);
+ eq(outputs(d),['—','—','C','C','C','C','C']);
+ eq(d.ui.key_status,'Key D → — · Out of range');
+ eq(d.ui.root_status,'Root +1 oct  E → C↑');
+ d.midi.feed([144,52,89,128,50,34]);
+ eq(d.midi.take(),[144,0,89]);eq(playLights(d),['E']);
+ eq(d.ui.root_status,'Root +1 oct  F → C↑');
+ d.midi.feed([128,52,31,144,71,85]);
+ eq(d.midi.take(),[128,0,31]);eq(playLights(d),[]);
+ eq(d.ui.root_status,'No upper root');
+ d.midi.feed([144,71,0,127,100,127,0]);
+ eq(d.midi.take(),[]);eq(playLights(d),[]);
+ eq(d.ui.root_status,'No upper root');
+ eq(outputs(d),['—','—','—','—','—','—','—']);
+ d.hit(322,79);eq(d.ui.key_status,'Key B → — · Out of range');
+ d.hit(298,48);eq(d.ui.key_status,'Key Bb → — · Out of range');
+ eq(d.midi.take(),[]);eq(playLights(d),[]);
+ auditionAt(d,62,48,121);
+ d.state.livescale(0,'Major',1,...major);
+ eq(outputs(d),['C','D','E','F','G','—','—']);
+ eq(d.ui.root_status,'No upper root');
+ auditionAt(d,228,79,127);
+}
+
+// Moving within the same keyboard up to the next Root needs only the
+// changed readout. A repeated note never republishes an unchanged map.
+{
+ const maps=[],panel=[];
+ const d=instrument(a=>{if(a[0]==='keymap')maps.push(Array.from(a))},(name,text)=>panel.push([name,text]));
+ d.state.livescale(2,'Minor Pentatonic',1,0,3,5,7,10);
+ maps.length=panel.length=0;
+ d.midi.feed([144,62,91,64,92,64,93,128,62,28,64,29,64,30]);
+ eq(d.midi.take(),[144,65,91,144,67,92,144,67,93,128,65,28,128,67,30]);
+ eq(maps,[]);
+ eq(panel,[['key_status','Key D → F · Degree 2'],['key_status','Key E → G · Degree 3']]);
+ // Crossing the A Root in either direction changes its marker, even
+ // though both inputs are in the same physical octave.
+ d.midi.feed([144,69,78]);eq(d.ui.root_status,'Root  F4 (77) → D↑');
+ d.midi.feed([144,67,80]);eq(d.ui.root_status,'Root +1 oct  A → D↑');
+ eq(d.midi.take(),[144,74,78,144,72,80]);
+}
+
+// A Host handoff refreshes the Follower's own visible octave. Neither a
+// second Follower nor a lost connection inherits any of its active inputs.
+{
+ const d=instrument(),other=instrument();
+ const host={set:'set-A',id:'first',session:'one',host:1,kind:'Local',blocked:0,label:'Piano'};
+ const next={...host,id:'second',session:'two',label:'Bass',transfer:'handoff'};
+ for(const [i,f] of [d,other].entries()){
+  f.state.sharingcontext('set-A','session-'+i,'runtime-'+i);
+  f.state.sourceselect(2);
+  f.state.sharingdirectory(JSON.stringify([host]));
+  f.state.sharingsnapshot(JSON.stringify({...host,revision:1,root:2,mask:1193,name:'Minor Pentatonic'}));
+ }
+ d.midi.feed([147,76,83]);eq(d.midi.take(),[147,84,83]);
+ eq(playLights(d),['E']);eq(playLights(other),[]);
+ eq(outputs(other),['D','F','G','A','C','D','F']);
+ d.state.sharingdirectory('[]');
+ eq(d.ui.source_status,'Waiting for Host');
+ eq(outputs(d),['G','A','C','D','F','G','A']);
+ d.state.sharingdirectory(JSON.stringify([next]));
+ d.state.sharingsnapshot(JSON.stringify({...next,revision:1,root:0,mask:1453,name:'Minor'}));
+ eq(d.ui.source_status,'Following Bass');
+ eq(d.ui.status_label,'Playing: C Minor (7 notes)');
+ eq(outputs(d),['C','D','Eb','F','G','Ab','Bb']);
+ eq(d.ui.key_status,'Key E → Eb↑ · Degree 3');eq(playLights(d),['E']);
+ d.select('edit');eq(editLights(d),['C']);
+ d.midi.feed([147,76,97,131,76,37]);eq(d.midi.take(),[147,75,97,131,84,37]);
+ eq(editLights(d),['Eb']);d.select('play');eq(playLights(d),['E']);
+ d.midi.feed([131,76,44]);eq(d.midi.take(),[131,75,44]);eq(playLights(d),[]);
+ auditionAt(d,133,79,75);
+}
+
+// A suppressed press and another channel cannot release the new owner.
+{
+ const d=instrument();d.state.blackselect(1);
+ d.midi.feed([144,63,88]);eq(playLights(d),[]);
+ d.state.blackselect(0);
+ d.midi.feed([144,63,77,145,63,81,128,63,36,177,123,0]);
+ eq(d.midi.take(),[144,63,77,145,63,81,177,123,0]);eq(playLights(d),['Eb']);
+ d.hit(133,79);d.select('panic');eq(playLights(d),[]);
+ eq(d.midi.take().slice(0,9),[144,64,96,128,63,0,128,64,0]);
+ d.midi.feed([144,64,84]);d.midi.tasks[0].runQueued();eq(playLights(d),['E']);
+ d.midi.feed([255]);eq(d.midi.take(),[144,64,84,255]);eq(playLights(d),[]);
+}
+console.log(checks+' total assertions including octave tracking, key lights and Host handoff');

@@ -6,6 +6,7 @@ var auditionTasks = [], channelEpoch = {};
 var root = 0, intervals = [], ready = false, black = 0;
 var pending = {}, counts = {}, status = 0, data = [], sysex = false;
 var white = {0:0, 2:1, 4:2, 5:3, 7:4, 9:5, 11:6};
+var lastWhite = 60;
 function configure() {
     var a = arrayfromargs(arguments), r = Number(a.shift()), ok = a.length >= 1 && a.length <= 12;
     for (var i = 0; i < a.length; i++) {
@@ -53,6 +54,13 @@ function note(s, n, v) {
             delete counts[target];
             send([s, out, v]); // Only the final owner releases a shared output.
         }
+    }
+    if (pressed && white[n % 12] !== undefined && n !== lastWhite) {
+        var previous = lastWhite;
+        lastWhite = n;
+        // Labels change at input C. The next Root changes at scale octave boundaries.
+        if (Math.floor(previous / 12) !== Math.floor(n / 12) ||
+            Math.floor((mapped(previous) - root) / 12) !== Math.floor((out - root) / 12)) keymap();
     }
     // Silent keys and early releases still change the physical keyboard.
     outlet(1, 'physical', s, n, out, v);
@@ -102,7 +110,7 @@ function stopAuditions() {
     for (var i = 0; i < auditionTasks.length; i++) auditionTasks[i].cancel();
     auditionTasks = [];
 }
-function audition(n) {
+function audition(n, input) {
     n = Number(n); if (n < 0 || n > 127 || n !== Math.floor(n)) return;
     var target = '0:' + n, epoch = channelEpoch[0] || 0;
     counts[target] = (counts[target] || 0) + 1;
@@ -111,6 +119,9 @@ function audition(n) {
         if (epoch === (channelEpoch[0] || 0) && counts[target]) {
             counts[target]--;
             if (counts[target] === 0) { delete counts[target]; send([128, n, 0]); }
+            // An Edit audition has no physical input. Either preview can end
+            // while a different owner still holds this output.
+            outlet(1, 'previewend', input === undefined ? -1 : input, n);
         }
         var idx = auditionTasks.indexOf(task); if (idx >= 0) auditionTasks.splice(idx, 1);
     }, this);
@@ -125,15 +136,16 @@ function panic() {
     pending = {}; counts = {}; status = 0; data = []; sysex = false;
 }
 
-// JSUI requests the same pitches a physical note-on would use, without playing them.
+// The visible octave follows the input. The mapping reference stays at MIDI 60.
 function keymap(n) {
-    n = Number(n);
+    n = arguments.length ? Number(n) : lastWhite;
     if (n !== Math.floor(n) || n < 0 || n > 127 || white[n % 12] === undefined) return;
     var base = n - n % 12, nextRoot = -1, i, pitch;
-    // A full twelve-degree scale can put the next root beyond this keyboard.
-    for (i = n + 1; i <= Math.min(n + 24, 127); i++) {
+    // Low inputs can be several octaves below the first playable Root.
+    for (i = n + 1; ready && i <= 127; i++) {
         if (white[i % 12] === undefined) continue;
         pitch = mapped(i);
+        if (pitch < 0 && i >= 60) break; // Higher white keys also exceed 127.
         if (pitch >= 0 && pitch % 12 === root) { nextRoot = i; break; }
     }
     var message = ['keymap', base, nextRoot];

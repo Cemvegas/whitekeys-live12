@@ -4,11 +4,12 @@ mgraphics.init();mgraphics.relative_coords=0;mgraphics.autofill=0;
 var root=0,membership=2741,held={},whitePC=[0,2,4,5,7,9,11],blackPC=[1,3,6,8,10],blackPos=[1,2,4,5,6];
 var pitchNames=['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B'];
 var editing=false,locked=true,base=60,upper=-1,outputs=[],selected=-1,preview=-1;
+var heldInputs={},auditions={};
+var shown={};
+// Stage labels for the immediately following physical or view message.
 function keymap(n,nextRoot){
     base=Number(n);upper=Number(nextRoot);
     outputs=Array.prototype.slice.call(arguments,2);
-    readout();
-    mgraphics.redraw();
 }
 function selectedText(){
     if(selected<0)return 'Select a key';
@@ -32,8 +33,13 @@ function readout(){
     }
     var editText=locked?'Scale locked':'Root '+pitchNames[root]+' locked';
     if(preview>=0)editText='Audition '+pitchNames[preview];
-    setpanel('key_status',editing?editText:selectedText());
-    setpanel('root_status',editing?'Option-click to audition':hint);
+    setlabel('key_status',editing?editText:selectedText());
+    setlabel('root_status',editing?'Option-click to audition':hint);
+}
+function setlabel(name,value){
+    if(shown[name]===value)return;
+    shown[name]=value;
+    setpanel(name,value);
 }
 function setpanel(name,value){
     var target=this.patcher.getnamed(name);
@@ -48,24 +54,27 @@ function viewselect(v){
     readout();
     mgraphics.redraw();
 }
-function view(r,m){root=Number(r);membership=Number(m);mgraphics.redraw();}
+function view(r,m){root=Number(r);membership=Number(m);readout();mgraphics.redraw();}
 function playing(s,n,v){
     var ch=Number(s)&15,key=ch+':'+n;
     if((Number(s)&240)===144&&v>0)held[key]=1;
-    else {
-        delete held[key];
-        if(preview>=0&&ch===0&&Number(n)===60+preview){preview=-1;readout();}
-    }
-    mgraphics.redraw();
+    else delete held[key];
+    if(editing)mgraphics.redraw();
 }
-function clear(){held={};heldInputs={};selected=-1;preview=-1;readout();mgraphics.redraw();}
+function clear(){held={};heldInputs={};auditions={};selected=-1;preview=-1;readout();mgraphics.redraw();}
 function clearvoice(ch){
     for(var k in held)if(Number(k.split(':')[0])===Number(ch))delete held[k];
     for(k in heldInputs)if(Number(k.split(':')[0])===Number(ch))delete heldInputs[k];
-    if(Number(ch)===0&&preview>=0){preview=-1;readout();}
+    if(Number(ch)===0){auditions={};preview=-1;readout();}
     mgraphics.redraw();
 }
 function lit(pc){for(var k in held)if(Number(k.split(':')[1])%12===pc)return true;return false;}
+function inputLit(pc){
+    var input=base+pc;
+    if(auditions[input])return true;
+    for(var k in heldInputs)if(Number(k.split(':')[1])===input)return true;
+    return false;
+}
 function size(){return [box.rect[2]-box.rect[0],box.rect[3]-box.rect[1]];}
 function color(a){mgraphics.set_source_rgba(a[0],a[1],a[2],a.length>3?a[3]:1);}
 function label(text,mid,y,points,ink,bold){
@@ -92,7 +101,7 @@ function face(x,y,w,h){
 }
 function whiteKey(pc,x,w,h,paints){
     var mid=x+w/2,out=outputs[pc],isRoot=out>=0&&out%12===root,arrow=base+pc===upper;
-    var on=pc===selected&&out>=0,cap=h-(on?4:6);
+    var on=inputLit(pc),cap=h-(on?4:6);
     color(on?[.69,.47,.17]:isRoot?[.30,.62,.50]:[.66,.66,.62]);face(x,1,w,h-2);
     mgraphics.set_source(on?paints.amber:isRoot?paints.mint:paints.ivory);face(x,1,w,cap);
     color([1,1,1,.44]);mgraphics.rectangle(x+3,cap,w-6,1);mgraphics.fill();
@@ -103,7 +112,7 @@ function whiteKey(pc,x,w,h,paints){
 }
 var ebony=[[0,0x242829],[.16,0x303535],[.84,0x191c1d],[1,0x242728]];
 function blackKey(pc,x,w,h,paints){
-    var mid=x+w/2,pass=outputs[pc]>=0,on=pass&&selected===pc;
+    var mid=x+w/2,pass=outputs[pc]>=0,on=inputLit(pc);
     color([0,0,0,.15]);face(x-1,0,w+3,h+2);
     color([.04,.05,.05]);face(x,0,w,h);
     color(on?[.72,.47,.15]:[.06,.08,.08]);face(x+1,0,w-2,h-1);
@@ -167,6 +176,8 @@ function onclick(x,y,but,cmd,shift,capslock,option,ctrl){
         if(x>=k.x&&x<k.x+k.w&&y>=0&&y<k.h){pc=k.pc;break;}
     }
     if(pc<0)return;
+    var input=editing?'edit:'+pc:base+pc;
+    if(editing?option:outputs[pc]>=0)auditions[input]=(auditions[input]||0)+1;
     if(editing){
         preview=option?pc:-1;
         readout();
@@ -175,20 +186,31 @@ function onclick(x,y,but,cmd,shift,capslock,option,ctrl){
     }
     selected=pc;
     readout();
-    mgraphics.redraw();
-    if(outputs[pc]>=0)outlet(0,'playnote',outputs[pc]);
+    if(outputs[pc]>=0){
+        outlet(0,'playnote',outputs[pc],input);
+        mgraphics.redraw();
+    }
 }
 function onresize(){mgraphics.redraw();}
+function previewend(input,n){
+    var key=input<0?'edit:'+(n-60):input;
+    if(!auditions[key]||--auditions[key]>0)return;
+    delete auditions[key];
+    if(input<0&&n===60+preview){preview=-1;readout();}
+    if(!editing&&input>=base&&input<base+12)mgraphics.redraw();
+}
 
 // A physical key and the output sounding for it can have different lifetimes.
-var heldInputs = {};
 function physical(s, input, output, velocity) {
-    var key = (s & 15) + ':' + input;
-    if ((s & 240) === 144 && velocity > 0) {
-        if (!heldInputs[key]) heldInputs[key] = [];
-        heldInputs[key].push(output);
-    } else if (heldInputs[key]) {
-        heldInputs[key].shift();
-        if (!heldInputs[key].length) delete heldInputs[key];
+    var key = (s & 15) + ':' + input, pressed = (s & 240) === 144 && velocity > 0;
+    // MIDI already pairs releases with the original output, including silent ones.
+    if (output >= 0) {
+        if (pressed) heldInputs[key] = (heldInputs[key] || 0) + 1;
+        else if (--heldInputs[key] === 0) delete heldInputs[key];
     }
+    if (input < base || input >= base + 12) return;
+    if (pressed) selected = input - base;
+    if (editing) return;
+    if (pressed) readout();
+    if (pressed || output >= 0) mgraphics.redraw();
 }

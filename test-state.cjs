@@ -47,7 +47,7 @@ for(const version of [2,3])for(const preference of [0,1]){
 for(const order of ['ABI','AIB','BAI','BIA','IAB','IBA']){
  const device=load();
  for(const step of order){if(step==='A')device.livescale(2,'Dorian',1,0,2,3,5,7,9,10);if(step==='B')device.setvalueof(3,1,7,'Custom',4095,0,'Major',2741,1,0);if(step==='I')device.init();}
- eq(device.getvalueof().slice(8),[2,1709,'Dorian',1]);eq(device.events.filter(([port])=>port===0).slice(-2),[[0,['configure',2,0,2,3,5,7,9,10]],[0,'keymap',60]]);
+ eq(device.getvalueof().slice(8),[2,1709,'Dorian',1]);eq(device.events.filter(([port])=>port===0).slice(-2),[[0,['configure',2,0,2,3,5,7,9,10]],[0,'keymap']]);
 }
 // Literal continuous-degree fixtures include downward wrapping for all 1–12 lengths.
 const lengths=[[[0],48,72],[[0,1],49,61],[[0,1,2],50,61],[[0,1,2,3],51,61],[[0,1,2,3,4],52,61],[[0,1,2,3,4,5],53,61],[[0,1,2,3,4,5,6],54,61],[[0,1,2,3,4,5,6,7],55,61],[[0,1,2,3,4,5,6,7,8],56,61],[[0,1,2,3,4,5,6,7,8,9],57,61],[[0,1,2,3,4,5,6,7,8,9,10],58,61],[[0,1,2,3,4,5,6,7,8,9,10,11],59,61]];
