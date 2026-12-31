@@ -13,8 +13,10 @@ var apiReady = false, apiError = '', sharingNotice = '';
 // Public sharing messages are delivered by the isolated native adapter.
 var currentSet='', currentSession='', runtimeToken='', directory=[], sourceRevision=-1;
 var sourceSession='', sourcePresent=false, sourceAvailable=false, identityBlocked=0, recordValid=true;
-var hostActive=0, hostAction=0, sourceIdentityConflict=false,sourceTransfer='';
+var hostActive=0, hostAction=0, sourceIdentityConflict=false,sourceTransfer='',assignmentPending=false;
+function identityChanging(){return identityBlocked||assignmentPending;}
 function sourceselect(v) {
+    if(identityChanging()){render();return;}
     v=Number(v);
     if(v===0||v===1){sharingNotice='';followselect(v);return;}
     if(v!==2)return;
@@ -23,13 +25,15 @@ function sourceselect(v) {
 }
 function hostselect(v) {
     var enabled=Number(v)===1?1:0;
-    if(identityBlocked||sourceIdentityConflict||!recordValid||(currentSet&&setIdentity!==currentSet)){render();return;}
+    if(identityChanging()||sourceIdentityConflict||!recordValid||(currentSet&&setIdentity!==currentSet)){render();return;}
     if(enabled&&sourceKind==='WhiteKeys')followselect(0);
     sharingNotice='';
     if(currentSession&&runtimeToken){outlet(2,'sharinghost',currentSession,++hostAction,enabled);}
     else {hostEnabled=enabled;hostActive=enabled;render();save();}
 }
-function sharingrole(enabled,active) {
+function sharingrole(enabled,active,pending) {
+    // The persistent conflict flag can clear before the other devices finish.
+    assignmentPending=Number(pending)===1;
     var changed=hostEnabled!==Number(enabled);hostEnabled=Number(enabled)===1?1:0;hostActive=Number(active)===1?1:0;
     render();if(changed)save();
 }
@@ -184,9 +188,10 @@ menuEntries=scaleMenu();var menuIndex=0,labels=[];
     var controls=['root_menu','scale_menu'];
     for(var j=0;j<controls.length;j++){var control=ui(controls[j]);if(control)control.message('ignoreclick',editable);}
     var sourceMenu=ui('source_menu'),sourceLabels=['Local','Follow Live','Follow WhiteKeys'];
+    if(sourceMenu)sourceMenu.message('ignoreclick',identityChanging()?1:0);
     var sourceSignature=sourceLabels.join('|');if(sourceMenu&&sourceMenuSignature!==sourceSignature){sourceMenuSignature=sourceSignature;sourceMenu.message('clear');for(i=0;i<sourceLabels.length;i++)sourceMenu.message('append',sourceLabels[i]);}
     setui('source_menu',sourceKind==='Live'?1:(sourceKind==='WhiteKeys'?2:0));
-    var hostControl=ui('host_toggle');if(hostControl){hostControl.message('usebgoncolor',1);hostControl.message('ignoreclick',identityBlocked||sourceIdentityConflict?1:0);}
+    var hostControl=ui('host_toggle');if(hostControl){hostControl.message('usebgoncolor',1);hostControl.message('ignoreclick',identityChanging()||sourceIdentityConflict?1:0);}
     if(identityBlocked)setui('source_status','Identity conflict');else if(currentSet&&setIdentity!==currentSet)setui('source_status','Source unavailable - different Set');
     outlet(1,['view',root,mask(notes)]);
     outlet(0,'blackkeys',black);

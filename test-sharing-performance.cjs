@@ -95,6 +95,8 @@ for(const count of [8,4,2,1]){
  assert.deepEqual(follower.note(),[144,62,90,128,62,23],'The accepted Host can play before the old Host polls');
 }
 
+function ignoresClick(d,control){return d.ui[control].filter(a=>a[0]==='ignoreclick').at(-1)?.[1];}
+
 // A copy can finish its assignment before the incumbent acknowledges it.
 // No Follower in that transaction is connected during the intervening polls.
 {
@@ -103,20 +105,82 @@ for(const count of [8,4,2,1]){
  const host=make(100,record('host',1,7));
  const follower=make(101,[4,'follower','set-A','WhiteKeys',0,'set-A','host','Piano',2,2741,'Major',0]);
  host.transport.init();follower.transport.init();run();
- const copy=make(102,Array.from(follower.state.getvalueof()));
+ let session;
+ const copy=make(102,Array.from(follower.state.getvalueof()),{
+  onMessage(cmd,set,token){if(cmd==='sharingcontext')session=token;}
+ });
  copy.transport.init();
  host.state.rootselect(9);
  for(const d of devices)d.transport.pollOnce();
  assert.equal(last(follower.ui,'source_status'),'Identity conflict');
  assert.deepEqual(copy.note(),[144,67,90,128,67,23],'An unacknowledged copy retains the last Sounding Scale');
  assert.doesNotMatch(last(copy.ui,'source_status'),/^Following /);
+ assert.equal(ignoresClick(copy,'host_toggle'),1);
+ copy.state.hostselect(1);
+ assert.equal(copy.state.getvalueof()[3],'WhiteKeys','A pending copy cannot leave Follow by claiming Host');
+ // A queued request can reach the adapter even while the button is locked.
+ assert.ok(session);
+ copy.transport.sharinghost(session,1,1);
  host.state.rootselect(11);
  for(const d of [follower,copy])assert.deepEqual(d.note(),[144,67,90,128,67,23]);
  for(const d of devices)d.transport.pollOnce();
  for(const d of [follower,copy]){
   assert.match(last(d.ui,'source_status'),/^Following /);
   assert.deepEqual(d.note(),[144,71,90,128,71,23]);
+  assert.equal(d.saved()[12],undefined);
+  assert.equal(ignoresClick(d,'host_toggle'),0);
  }
+ assert.equal(last(host.ui,'host_toggle'),1);
+ copy.state.hostselect(1);
+ for(const d of devices)d.transport.pollOnce();
+ assert.equal(last(copy.ui,'host_toggle'),1,'An acknowledged copy can take over');
+}
+
+// Switching the incumbent to Follow would contradict its Host assignment.
+{
+ const {make,record,run,reset,last,devices}=require('./sharing-test-fixture.cjs');
+ reset();
+ const host=make(100,record('host',1,7));
+ const follower=make(101,[4,'follower','set-A','WhiteKeys',0,'set-A','host','Piano',2,2741,'Major',0]);
+ host.transport.init();follower.transport.init();run();
+ const copy=make(102,Array.from(host.state.getvalueof()));
+ copy.transport.init();host.transport.pollOnce();
+ host.state.sourceselect(2);
+ assert.equal(host.state.getvalueof()[3],'Local','A pending Host must retain its source until assignment completes');
+ assert.equal(ignoresClick(host,'source_menu'),1);
+ for(let i=0;i<60;i++)for(const d of devices)d.transport.pollOnce();
+ assert.equal(last(host.ui,'host_toggle'),1);
+ assert.match(last(follower.ui,'source_status'),/^Following /);
+ assert.equal(copy.state.getvalueof()[4],0);
+ for(const d of [host,copy]){
+  assert.equal(d.saved()[12],undefined);
+  assert.equal(ignoresClick(d,'source_menu'),0);
+ }
+ host.state.sourceselect(2);
+ assert.equal(host.state.getvalueof()[3],'WhiteKeys');
+}
+
+// An independent Host may take over while a third participant still needs
+// to acknowledge its identity. Do not rewrite the incumbent's assignment.
+{
+ const {make,record,run,reset,last,devices}=require('./sharing-test-fixture.cjs');
+ reset();
+ const host=make(100,record('host',1,7)),next=make(103,record('next',0,2));
+ host.transport.init();next.transport.init();run();
+ const first=make(101,host.saved()),second=make(102,host.saved());
+ first.transport.init();second.transport.init();
+ for(const d of [host,first,second,first,host])d.transport.pollOnce();
+ assert.equal(ignoresClick(host,'host_toggle'),1);
+ next.state.hostselect(1);
+ assert.equal(last(next.ui,'host_toggle'),1);
+ host.transport.pollOnce();
+ for(let i=0;i<10;i++)for(const d of devices)d.transport.pollOnce();
+ for(const d of [host,first,second]){
+  assert.equal(d.saved()[4],0);
+  assert.equal(d.saved()[12],undefined);
+  assert.equal(ignoresClick(d,'host_toggle'),0,'The independent handoff must let all assignments finish');
+ }
+ assert.equal(last(next.ui,'host_toggle'),1);
 }
 
 // An invalid Follower copy keeps identity assignment blocked until restore completes.

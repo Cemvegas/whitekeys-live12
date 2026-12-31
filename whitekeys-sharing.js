@@ -112,6 +112,7 @@ function sharinghost(actionSession,sequence,enabled){
     sequence=Number(sequence);enabled=Number(enabled);
     if(sequence<1||sequence!==Math.floor(sequence)||sequence>9007199254740991||(enabled!==0&&enabled!==1))return;
     var table=read(),s=table[scope];if(!s||!nativeReady||foreign||actionSession!==session||!validRecord||!record)return;
+    if(identityTransaction(s,runtime))return;
     var own=group(s.entries,record[1]),source=record[6]?group(s.entries,record[6]):[];
     if(own.length!==1||record[12]===1||source.length>1||source.some(function(e){return e.record[12]===1;}))return;
     var live;
@@ -125,7 +126,7 @@ function sharinghost(actionSession,sequence,enabled){
 }
 function applyRole(s){
     if(s.role){
-        if(identityProtectsRole(s))return;
+        if(identityTransaction(s,runtime)||identityProtectsRole(s))return;
         if(record[12]===1||group(s.entries,record[1]).length>1)return;
         var target=s.entries[s.role.runtime];
         if(!target||target.session!==s.role.session||(s.role.runtime===runtime&&record[3]==='WhiteKeys'))s.role={runtime:'',session:''};
@@ -193,10 +194,11 @@ function advanceIdentity(table,s){
         }
         var a=tx.assignments[runtime];if(record[1]!==a.id||record[4]!==a.host){send('sharingidentity',a.id,a.host);s.entries[runtime].record=record;write(table);}
         var applied=true;for(r in tx.assignments)if(s.entries[r].record[1]!==tx.assignments[r].id||s.entries[r].record[4]!==tx.assignments[r].host)applied=false;
+        // Keep role edits locked while the local unblock is acknowledged.
+        send('sharingrole',record[4],0,1);
         if(applied){tx.committed=1;if(lastResolution!==t){lastResolution=t;transportEpoch=uid();revision=0;s.entries[runtime].epoch=transportEpoch;s.entries[runtime].revision=revision;}write(table);send('sharingblocked',0);s.entries[runtime].record=record;write(table);}
         var cleared=applied;for(r in tx.assignments)if(s.entries[r].record[12]===1)cleared=false;
         if(!cleared){
-            send('sharingrole',record[4],0);
             send('sharingdirectory','[]');send('sharingstatus','Identity conflict');
             return false;
         }
