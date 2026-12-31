@@ -4,7 +4,95 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
 const nativeHandles=[];
 let constructors=0,gets=0,parameterNameQueries=0,uiMessages=0,table='',scheduled;
-const {createNativeGraph}=require('./sharing-test-fixture.cjs');
+const {createNativeGraph,setupLargeSet}=require('./sharing-test-fixture.cjs');
+
+// Observe every adapter -> model delivery, even a snapshot the model would reject.
+for(const count of [8,4,2,1]){
+ const {devices,counters,poll}=setupLargeSet(count);
+ poll(40);
+ for(const d of devices)assert.deepStrictEqual(d.note(),[144,67,90,128,67,23]);
+ const before=counters.snapshots;
+ poll(20);
+ const repeated=counters.snapshots-before;
+ console.log(JSON.stringify({scenario:'32 tracks, 20 idle polls after 40 warm-up polls',devices:count,unchangedSnapshots:repeated}));
+ assert.strictEqual(repeated,0,'An unchanged Host must not repeat the Sounding Scale to any model');
+ assert.strictEqual(before,count-1,'First connection must deliver one snapshot to each Follower');
+}
+
+// The same Host and revision must be delivered again after Local editing.
+// Keep the messages themselves so a delayed old publication can be replayed after handoff.
+{
+ const {make,record,run,reset,last}=require('./sharing-test-fixture.cjs');
+ reset();
+ const snapshots=[];
+ const host=make(3000,record('piano',1,7));
+ const bass=make(3001,record('bass',0),{onMessage(cmd,json){if(cmd==='sharingsnapshot')snapshots.push(json);}});
+ function assertPlaying(d,scale,pitch){
+  assert.deepStrictEqual(Array.from(d.state.getvalueof()).slice(8,11),scale);
+  assert.deepStrictEqual(d.note(),[144,pitch,90,128,pitch,23]);
+ }
+ host.state.toggle(8); // G major plus G-sharp.
+ host.transport.init();bass.transport.init();run();
+ assert.strictEqual(snapshots.length,0,'Local receives no Host snapshots');
+ bass.state.sourceselect(2);run();
+ assertPlaying(bass,[7,2743,'Custom'],67);
+ assert.strictEqual(snapshots.length,1);
+
+ const late=make(3002,record('late',0));
+ late.state.sourceselect(2);late.transport.init();run();
+ assertPlaying(late,[7,2743,'Custom'],67);
+ bass.state.sourceselect(0);bass.state.rootselect(2);bass.state.scaleselect(0);run();
+ assertPlaying(bass,[2,2741,'Major'],62);
+ bass.state.sourceselect(2);run();
+ assertPlaying(bass,[7,2743,'Custom'],67);
+ assert.strictEqual(snapshots.length,2,'Returning from Local must recover the unchanged Host scale once');
+
+ host.state.hostselect(0);run();
+ assert.strictEqual(last(bass.ui,'source_status'),'Waiting for Host');
+ assertPlaying(bass,[7,2743,'Custom'],67);
+ host.state.hostselect(1);run();
+ assert.match(last(bass.ui,'source_status'),/^Following /);
+ assert.strictEqual(snapshots.length,3,'The same Host can return with the same scale');
+ host.state.rootselect(9);run();
+ assertPlaying(bass,[9,2743,'Custom'],69);
+ assertPlaying(late,[9,2743,'Custom'],69);
+ assert.strictEqual(snapshots.length,4);
+ const delayed=snapshots.at(-1);
+
+ late.state.sourceselect(0);late.state.rootselect(2);late.state.hostselect(1);run();
+ assert.strictEqual(bass.state.getvalueof()[6],'late');
+ assertPlaying(bass,[2,2743,'Custom'],62);
+ assert.strictEqual(snapshots.length,5,'A Host handoff delivers the new scale only once');
+ bass.state.sharingsnapshot(delayed);
+ assertPlaying(bass,[2,2743,'Custom'],62);
+ host.state.rootselect(11);run();
+ assertPlaying(bass,[2,2743,'Custom'],62);
+ assert.strictEqual(snapshots.length,5,'The former Host cannot publish after handoff');
+ console.log('First and late Follow, Local return, reactivation and delayed Host handoff passed');
+}
+
+// An invalid Follower copy keeps identity assignment blocked until restore completes.
+{
+ const {make,record,run,reset,last}=require('./sharing-test-fixture.cjs');
+ reset();
+ let deliveries=0;
+ const host=make(3100,record('host',1,7));
+ const bass=make(3101,record('bass',0),{onMessage(cmd){if(cmd==='sharingsnapshot')deliveries++;}});
+ host.transport.init();bass.transport.init();bass.state.sourceselect(2);run();
+ const saved=Array.from(bass.state.getvalueof());
+ const copy=make(3102,saved);
+ copy.state.setvalueof(4,'broken');copy.transport.init();run();
+ host.state.rootselect(9);run();
+ assert.strictEqual(last(bass.ui,'source_status'),'Identity conflict');
+ assert.deepStrictEqual(bass.note(),[144,67,90,128,67,23]);
+ assert.strictEqual(deliveries,1,'A blocked Follower must receive no snapshots');
+ copy.state.setvalueof(...saved);run(15);
+ assert.match(last(bass.ui,'source_status'),/^Following /);
+ assert.deepStrictEqual(bass.note(),[144,69,90,128,69,23]);
+ assert.strictEqual(deliveries,2,'The unblocked Follower must receive the latest scale once');
+ console.log('Blocked Follower keeps its last scale and recovers after identity resolution');
+}
+
 const native=createNativeGraph();native.enroll(100,{markerName:'WhiteKeys sharing enrollment'});const graph=native.nodes;
 const LiveAPI=native.liveAPI(100,{},(event,handle,property)=>{
  if(event==='construct'){constructors++;nativeHandles.push(handle);}
