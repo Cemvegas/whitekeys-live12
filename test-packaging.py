@@ -1,4 +1,5 @@
 """Publication regression checks isolated from the real installation."""
+from contextlib import contextmanager
 import importlib.util
 import json
 from pathlib import Path
@@ -26,53 +27,43 @@ def chunks(data):
 
 
 class PublicationTests(unittest.TestCase):
-    def test_packager_rejects_broken_host_scale_notifications(self):
+    @contextmanager
+    def assert_patch_rejected(self, reason):
+        """Rebuild a mutated patch in isolation so integrity checks its behavior."""
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             for name in packaging.REQUIRED:
                 (root / name).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(packaging.ROOT / name, root / name)
             source = root / 'WhiteKeys Live 12.maxpat'
-            original = source.read_text()
-            for failure in ('wrong receiver', 'missing connection'):
-                with self.subTest(failure=failure):
-                    device = json.loads(original)
-                    p = device['patcher']
-                    if failure == 'wrong receiver':
-                        receiver = next(b['box'] for b in p['boxes'] if b['box'].get('text') == 'receive whitekeys_scale_v1')
-                        receiver['text'] = 'receive unrelated'
-                    else:
-                        p['lines'] = [line for line in p['lines'] if line['patchline']['source'][0] != 'scalepush']
-                    source.write_text(json.dumps(device))
-                    subprocess.run([sys.executable, 'build-amxd.py'], cwd=root, check=True, capture_output=True)
-                    with patch.object(packaging, 'ROOT', root), self.assertRaisesRegex(ValueError, 'Host scale'):
-                        packaging.integrity()
+            device = json.loads(source.read_text())
+            yield device['patcher']
+            source.write_text(json.dumps(device))
+            subprocess.run([sys.executable, 'build-amxd.py'], cwd=root, check=True, capture_output=True)
+            with patch.object(packaging, 'ROOT', root), self.assertRaisesRegex(ValueError, reason):
+                packaging.integrity()
+
+    def test_packager_rejects_broken_host_scale_notifications(self):
+        for failure in ('wrong receiver', 'missing connection'):
+            with self.subTest(failure=failure), self.assert_patch_rejected('Host scale') as p:
+                if failure == 'wrong receiver':
+                    receiver = next(b['box'] for b in p['boxes'] if b['box'].get('text') == 'receive whitekeys_scale_v1')
+                    receiver['text'] = 'receive unrelated'
+                else:
+                    p['lines'] = [line for line in p['lines'] if line['patchline']['source'][0] != 'scalepush']
 
     def test_packager_rejects_overlapping_or_disconnected_keyboard_controls(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            for name in packaging.REQUIRED:
-                (root / name).parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(packaging.ROOT / name, root / name)
-            source = root / 'WhiteKeys Live 12.maxpat'
-            original = source.read_text()
-            for failure in ('overlap', 'disconnected', 'wrong view', 'persisted view'):
-                with self.subTest(failure=failure):
-                    device = json.loads(original)
-                    p = device['patcher']
-                    boxes = {entry['box']['id']: entry['box'] for entry in p['boxes']}
-                    if failure == 'overlap':
-                        boxes['sourceinfo']['presentation_rect'] = boxes['status']['presentation_rect']
-                    elif failure == 'disconnected':
-                        p['lines'] = [line for line in p['lines'] if line['patchline']['source'][0] != 'playmsg']
-                    elif failure == 'wrong view':
-                        boxes['editmsg']['text'] = 'viewselect 0'
-                    else:
-                        boxes['play']['parameter_enable'] = 1
-                    source.write_text(json.dumps(device))
-                    subprocess.run([sys.executable, 'build-amxd.py'], cwd=root, check=True, capture_output=True)
-                    with patch.object(packaging, 'ROOT', root), self.assertRaisesRegex(ValueError, 'panel|keyboard'):
-                        packaging.integrity()
+        for failure in ('overlap', 'disconnected', 'wrong view', 'persisted view'):
+            with self.subTest(failure=failure), self.assert_patch_rejected('panel|keyboard') as p:
+                boxes = {entry['box']['id']: entry['box'] for entry in p['boxes']}
+                if failure == 'overlap':
+                    boxes['sourceinfo']['presentation_rect'] = boxes['status']['presentation_rect']
+                elif failure == 'disconnected':
+                    p['lines'] = [line for line in p['lines'] if line['patchline']['source'][0] != 'playmsg']
+                elif failure == 'wrong view':
+                    boxes['editmsg']['text'] = 'viewselect 0'
+                else:
+                    boxes['play']['parameter_enable'] = 1
 
     def test_standalone_contains_the_patch_and_each_production_script(self):
         source = packaging.ROOT
