@@ -48,6 +48,32 @@ class PublicationTests(unittest.TestCase):
                     with patch.object(packaging, 'ROOT', root), self.assertRaisesRegex(ValueError, 'Host scale'):
                         packaging.integrity()
 
+    def test_packager_rejects_overlapping_or_disconnected_keyboard_controls(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name in packaging.REQUIRED:
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(packaging.ROOT / name, root / name)
+            source = root / 'WhiteKeys Live 12.maxpat'
+            original = source.read_text()
+            for failure in ('overlap', 'disconnected', 'wrong view', 'persisted view'):
+                with self.subTest(failure=failure):
+                    device = json.loads(original)
+                    p = device['patcher']
+                    boxes = {entry['box']['id']: entry['box'] for entry in p['boxes']}
+                    if failure == 'overlap':
+                        boxes['sourceinfo']['presentation_rect'] = boxes['status']['presentation_rect']
+                    elif failure == 'disconnected':
+                        p['lines'] = [line for line in p['lines'] if line['patchline']['source'][0] != 'playmsg']
+                    elif failure == 'wrong view':
+                        boxes['editmsg']['text'] = 'viewselect 0'
+                    else:
+                        boxes['play']['parameter_enable'] = 1
+                    source.write_text(json.dumps(device))
+                    subprocess.run([sys.executable, 'build-amxd.py'], cwd=root, check=True, capture_output=True)
+                    with patch.object(packaging, 'ROOT', root), self.assertRaisesRegex(ValueError, 'panel|keyboard'):
+                        packaging.integrity()
+
     def test_standalone_contains_the_patch_and_each_production_script(self):
         source = packaging.ROOT
         editable = json.loads((source / 'WhiteKeys Live 12.maxpat').read_bytes())

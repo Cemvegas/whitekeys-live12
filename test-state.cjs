@@ -14,10 +14,11 @@ function integration() {
         else if(port===1) {views.push(a);keyboard[a[0]](...a.slice(1));}
     }};
     vm.createContext(state);vm.runInContext(fs.readFileSync(__dirname+'/whitekeys-state.js','utf8'),state);
-    keyboard={box:{rect:[0,0,350,70]},mgraphics:{init:()=>{},redraw:()=>{},set_source_rgba:(...a)=>paintColors.push(a),rectangle_rounded:()=>{},fill:()=>{},set_line_width:()=>{},stroke:()=>{},rectangle:()=>{},select_font_face:()=>{},set_font_size:()=>{},text_measure:()=>[4],move_to:()=>{},show_text:()=>{}},outlet:(port,command,pc)=>state[command](pc)};
+    keyboard={patcher:state.patcher,box:{rect:[0,0,332,62]},mgraphics:{init:()=>{},redraw:()=>{},set_source_rgba:(...a)=>paintColors.push(a),rectangle_rounded:()=>{},fill:()=>{},set_line_width:()=>{},stroke:()=>{},rectangle:()=>{},select_font_face:()=>{},set_font_size:()=>{},text_measure:()=>[4],move_to:()=>{},show_text:()=>{}},outlet:(port,command,pc)=>state[command](pc)};
     vm.createContext(keyboard);vm.runInContext(fs.readFileSync(__dirname+'/whitekeys-keyboard.js','utf8'),keyboard);
     state.livescale(0,'Major',1,0,2,4,5,7,9,11);
-    return {state,labels,menus,views,scheduled,midiBytes,paint:()=>{paintColors.length=0;keyboard.paint();return paintColors.filter(c=>c[0]===0.97&&c[1]===0.76&&c[2]===0.41).length},send:(s,n,v)=>midi.note(s,n,v),click:(x,y=69)=>keyboard.onclick(x,y,1,0,0,0,0,0),note:(n)=>{midiBytes.length=0;midi.note(144,n,91);midi.note(128,n,27);return midiBytes.slice()}};
+    keyboard.viewselect(1); // Editor and output-highlight regressions use Edit.
+    return {state,labels,menus,views,scheduled,midiBytes,paint:()=>{paintColors.length=0;keyboard.paint();return paintColors.filter(c=>c[0]===0.97&&c[1]===0.76&&c[2]===0.41).length},send:(s,n,v)=>midi.note(s,n,v),click:(x,y=53)=>keyboard.onclick(x,y,1,0,0,0,0,0),note:(n)=>{midiBytes.length=0;midi.note(144,n,91);midi.note(128,n,27);return midiBytes.slice()}};
 }
 // Local editing is immediate; source-controlled editing is read-only.
 let flow=integration();flow.state.followselect(0);flow.click(125);flow.click(100,10);
@@ -46,7 +47,7 @@ for(const version of [2,3])for(const preference of [0,1]){
 for(const order of ['ABI','AIB','BAI','BIA','IAB','IBA']){
  const device=load();
  for(const step of order){if(step==='A')device.livescale(2,'Dorian',1,0,2,3,5,7,9,10);if(step==='B')device.setvalueof(3,1,7,'Custom',4095,0,'Major',2741,1,0);if(step==='I')device.init();}
- eq(device.getvalueof().slice(8),[2,1709,'Dorian',1]);eq(device.events.filter(([port])=>port===0).at(-1),[0,['configure',2,0,2,3,5,7,9,10]]);
+ eq(device.getvalueof().slice(8),[2,1709,'Dorian',1]);eq(device.events.filter(([port])=>port===0).slice(-2),[[0,['configure',2,0,2,3,5,7,9,10]],[0,'keymap',60]]);
 }
 // Literal continuous-degree fixtures include downward wrapping for all 1–12 lengths.
 const lengths=[[[0],48,72],[[0,1],49,61],[[0,1,2],50,61],[[0,1,2,3],51,61],[[0,1,2,3,4],52,61],[[0,1,2,3,4,5],53,61],[[0,1,2,3,4,5,6],54,61],[[0,1,2,3,4,5,6,7],55,61],[[0,1,2,3,4,5,6,7,8],56,61],[[0,1,2,3,4,5,6,7,8,9],57,61],[[0,1,2,3,4,5,6,7,8,9,10],58,61],[[0,1,2,3,4,5,6,7,8,9,10,11],59,61]];

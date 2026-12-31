@@ -1,7 +1,7 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
 const src=fs.readFileSync(__dirname+'/whitekeys-midi.js','utf8');
 let checks=0;
-function make(events){let output=[],tasks=[];let c={Task:function(fn){this.cancelled=false;this.cancel=()=>this.cancelled=true;this.schedule=()=>tasks.push(this);this.run=()=>{if(!this.cancelled)fn()};this.runQueued=fn;},outlet:(i,...a)=>{if(i===0)output.push(a[0]);else if(events)events(a.length===1&&Array.isArray(a[0])?a[0]:a)},arrayfromargs:a=>Array.from(a)};vm.createContext(c);vm.runInContext(src,c);c.tasks=tasks;c.output=output;c.feed=a=>a.forEach(b=>c.msg_int(b));c.take=()=>output.splice(0);return c;}
+function make(events){let output=[],tasks=[];let c={Task:function(fn){this.cancelled=false;this.cancel=()=>this.cancelled=true;this.schedule=delay=>{this.delay=delay;tasks.push(this)};this.run=()=>{if(!this.cancelled)fn()};this.runQueued=fn;},outlet:(i,...a)=>{if(i===0)output.push(a[0]);else if(events)events(a.length===1&&Array.isArray(a[0])?a[0]:a)},arrayfromargs:a=>Array.from(a)};vm.createContext(c);vm.runInContext(src,c);c.tasks=tasks;c.output=output;c.feed=a=>a.forEach(b=>c.msg_int(b));c.take=()=>output.splice(0);return c;}
 function eq(a,b){assert.deepStrictEqual(a,b);checks++;}
 const major=[0,2,4,5,7,9,11],minor=[0,2,3,5,7,8,10],white=[0,2,4,5,7,9,11];
 for(let r=0;r<12;r++)for(let ints of [major,minor,[0,2,3,5,7,9,10]])for(let n=0;n<128;n++){
@@ -30,39 +30,225 @@ for (const reset of [c=>c.panic(),c=>c.feed([255])]) {
  c.feed([128,60,32]);eq(c.take(),[128,60,32]);
 }
 // #5: Real keyboard/model/MIDI messages connected at their public Max outlets.
+const patch=JSON.parse(fs.readFileSync(__dirname+'/WhiteKeys Live 12.maxpat')).patcher;
+const boxes=Object.fromEntries(patch.boxes.map(({box})=>[box.id,box]));
 function instrument(){
- let key,state,midi,painted=[],fillColor=[];
- const graphics={init(){},redraw(){},set_source_rgba(...a){fillColor=a},fill(){if(fillColor.join()==='0.97,0.76,0.41,1')painted.push(true)},text_measure(){return [5,8]}};
- for(const n of ['rectangle_rounded','rectangle','stroke','set_line_width','select_font_face','set_font_size','move_to','show_text'])graphics[n]=()=>{};
+ let key,state,midi,scene,ink,shape,point,size;
+ const ui={},changes={saved:0,shared:0};
+ const patcher={getnamed:n=>({message:(command,value)=>{if(command==='set')ui[n]=value}})};
+ const graphics={
+  init(){},redraw(){},select_font_face(){},set_line_width(){},
+  set_source_rgba(...a){ink=a},set_source(pattern){ink=pattern.stops},
+  pattern_create_linear(){return {stops:[],add_color_stop_rgba(offset,...a){this.stops.push(a)}}},
+  rectangle_rounded(...a){shape=a},rectangle(...a){shape=a},fill(){scene.fills.push({shape,ink})},
+  move_to(x,y){point=[x,y]},line_to(x,y){scene.lines.push([...point,x,y]);point=[x,y]},stroke(){},
+  text_measure(t){return [size*t.length*.6,size]},set_font_size(n){size=n},
+  show_text(text){scene.labels.push({text,size,x:point[0]+this.text_measure(text)[0]/2,y:point[1]})}
+ };
+ function paint(){scene={fills:[],lines:[],labels:[]};key.paint();return scene}
  function deliver(c,a){c[a[0]](...a.slice(1))}
- key={mgraphics:graphics,box:{rect:[0,0,350,80]},outlet:(i,...a)=>deliver(state,a)};
- vm.createContext(key);vm.runInContext(fs.readFileSync(__dirname+'/whitekeys-keyboard.js','utf8'),key);
+ const [left,top,width,height]=boxes.keyboard.presentation_rect;
+ key={mgraphics:graphics,patcher,box:{rect:[0,0,width,height]},outlet:(i,...a)=>deliver(state,a)};
+ vm.createContext(key);vm.runInContext(fs.readFileSync(__dirname+'/'+boxes.keyboard.filename,'utf8'),key);
  midi=make(a=>deliver(key,a));
- state={arrayfromargs:a=>Array.from(a),notifyclients(){},patcher:{getnamed(){return null}},outlet:(i,...a)=>{if(i<2)deliver(i===0?midi:key,a.length===1&&Array.isArray(a[0])?a[0]:a)}};
+ state={arrayfromargs:a=>Array.from(a),notifyclients(){changes.saved++},patcher,outlet:(i,...a)=>{
+  if(i===2){changes.shared++;return}
+  deliver(i===0?midi:key,a.length===1&&Array.isArray(a[0])?a[0]:a)
+ }};
  vm.createContext(state);vm.runInContext(fs.readFileSync(__dirname+'/whitekeys-state.js','utf8'),state);
- state.livescale(0,'Major',1,...major);state.init();
- return {key,state,midi,click:(x,y,option=0)=>key.onclick(x,y,1,0,0,0,option,0),saved:()=>JSON.parse(JSON.stringify(state.getvalueof())),lights:()=>{painted=[];key.paint();return painted.length}};
+ function hit(x,y,option=0){
+  const targets=Object.values(boxes).filter(b=>{
+   if(!b.presentation)return false;
+   const [l,t,w,h]=b.presentation_rect;
+   return x>=l&&x<l+w&&y>=t&&y<t+h;
+  });
+  assert.strictEqual(targets.length,1,'Expected one click target at '+x+', '+y);
+  const id=targets[0].id;
+  if(id==='keyboard')return key.onclick(x-left,y-top,1,0,0,0,option,0);
+  const next=id=>patch.lines.find(({patchline:l})=>l.source[0]===id&&l.source[1]===0).patchline.destination[0];
+  const message=next(id),[command,...args]=boxes[message].text.split(' ');
+  deliver({keyboard:key,midi,model:state}[next(message)],[command,...args.map(Number)]);
+ }
+ function select(id){const [x,y,w,h]=boxes[id].presentation_rect;hit(x+w/2,y+h/2)}
+ state.livescale(0,'Major',1,...major);state.init();key.init();
+ return {key,state,midi,hit,select,ui,changes,paint,click:(x,y,option)=>hit(x+left,y+top,option),
+  saved:()=>JSON.parse(JSON.stringify(state.getvalueof())),
+  lights:()=>paint().fills.filter(f=>f.ink.join()==='0.97,0.76,0.41,1').length};
 }
+function editor(){const d=instrument();d.select('edit');return d}
 // Normal white-key editing is silent; Option-click hears Root without changing persisted mode/membership.
-let device=instrument(),before=device.saved();device.click(25,70,1);
+let device=editor(),before=device.saved();device.click(25,53,1);
 eq(device.saved(),before);eq(device.midi.take(),[144,60,96]);eq(device.lights(),1);
 device.midi.tasks[0].run();eq(device.midi.take(),[128,60,0]);eq(device.lights(),0);
-device.state.followselect(0);device.click(125,70);eq(device.midi.take(),[]);eq(device.saved().slice(8,11),[0,2725,'Custom']);
+device.state.followselect(0);device.click(125,53);eq(device.midi.take(),[]);eq(device.saved().slice(8,11),[0,2725,'Custom']);
 // Physical ignore does not disable black screen-key editing or audition.
-device=instrument();device.state.blackselect(1);device.midi.feed([144,63,80,128,63,20]);eq(device.midi.take(),[]);
+device=editor();device.state.blackselect(1);device.midi.feed([144,63,80,128,63,20]);eq(device.midi.take(),[]);
 before=device.saved();device.click(100,10,1);eq(device.saved(),before);eq(device.midi.take(),[144,63,96]);
 device.midi.tasks[0].run();eq(device.midi.take(),[128,63,0]);device.state.followselect(0);device.click(100,10);eq(device.saved().slice(8,11),[0,2749,'Custom']);eq(device.midi.take(),[]);
 device.state.blackselect(0);device.midi.feed([144,63,73,128,63,31]);eq(device.midi.take(),[144,63,73,128,63,31]);
 // Output pitch-class highlight lasts while another channel/octave still holds it.
-device=instrument();device.midi.feed([144,60,81,145,72,82]);eq(device.lights(),1);
+device=editor();device.midi.feed([144,60,81,145,72,82]);eq(device.lights(),1);
 device.midi.feed([128,60,33]);eq(device.lights(),1);device.midi.feed([129,72,34]);eq(device.lights(),0);
 // Audition can release first without closing a physical collision; Panic clears every highlight and sustain.
-device=instrument();device.click(25,70,1);device.midi.feed([144,60,89]);device.midi.take();device.midi.tasks[0].run();eq(device.midi.take(),[]);eq(device.lights(),1);
+device=editor();device.click(25,53,1);device.midi.feed([144,60,89]);device.midi.take();device.midi.tasks[0].run();eq(device.midi.take(),[]);eq(device.lights(),1);
 device.midi.feed([128,60,37]);eq(device.midi.take(),[128,60,37]);eq(device.lights(),0);
-device.click(25,70,1);device.midi.feed([145,72,84,176,64,127]);device.midi.take();device.midi.panic();let panicOut=device.midi.take();
+device.click(25,53,1);device.midi.feed([145,72,84,176,64,127]);device.midi.take();device.midi.panic();let panicOut=device.midi.take();
 eq(panicOut.slice(0,6),[128,60,0,129,72,0]);eq(panicOut.slice(6),Array.from({length:16},(_,ch)=>[176+ch,64,0,176+ch,123,0]).flat());eq(device.lights(),0);
 device.midi.feed([144,60,79,128,60,29]);eq(device.midi.take(),[144,60,79,128,60,29]);
 console.log(`${checks} assertions passed (all 128 notes x 12 roots x 3 scales plus MIDI edge cases)`);
+
+// #30: painted physical labels and mapped pitches at the approved 332 x 62 seam.
+function pentatonic(){
+ const d=instrument();
+ d.state.sourceselect(0);d.state.rootselect(2);d.state.scaleselect(10);
+ return d;
+}
+const played=pentatonic();
+const whiteLabels=played.paint().labels.filter(l=>l.size>=11&&l.text!=='↑');
+eq(whiteLabels.filter(l=>l.y<30).map(l=>l.text),['C','D','E','F','G','A','B']);
+eq(whiteLabels.filter(l=>l.y>35).map(l=>l.text),['D','F','G','A','C','D','F']);
+
+// A second green key marks the upper D, also identified by the arrow and readout.
+const centers=[24,72,119,166,214,261,308];
+function faceAt(scene,x,y){
+ const face=scene.fills.filter(({shape:[left,top,w,h]})=>x>=left&&x<left+w&&y>=top&&y<top+h).at(-1);
+ const ink=face.ink;
+ return (Array.isArray(ink[0])?ink[ink.length-1]:ink).slice(0,3).map(c=>Math.round(c*255));
+}
+const piano=played.paint();
+eq(centers.filter(x=>faceAt(piano,x,43).join()==='132,228,187'),[24,261]);
+eq(piano.labels.filter(l=>l.text==='↑'&&l.x>260&&l.x<284).length,1);
+eq(played.ui.root_status,'Root +1 oct  A → D↑');
+
+// A Play click auditions exactly one mapped pitch, including notes above the input octave.
+function auditionAt(d,x,y,pitch,option=0){
+ const tasks=d.midi.tasks;
+ const n=tasks.length;
+ d.hit(x,y,option);
+ eq(d.midi.take(),[144,pitch,96]);
+ eq(tasks.length,n+1);eq(tasks[n].delay,240);
+ tasks[n].run();eq(d.midi.take(),[128,pitch,0]);
+}
+played.state.hostselect(1);
+const onHost=played.saved(),priorChanges={...played.changes};
+for(const [i,pitch] of [62,65,67,69,72,74,77].entries()){
+ auditionAt(played,centers[i]+14,79,pitch);
+ eq(faceAt(played.paint(),centers[i],43),[255,190,87]);
+ if(i===2)eq(played.ui.key_status,'Key E → G · Degree 3');
+ if(i===5)eq(played.ui.key_status,'Key A → D↑ · Degree 1');
+}
+eq(played.saved(),onHost);eq(played.changes,priorChanges);
+
+// The black caps win hit testing above the white keys. Ignore crosses them out.
+const blackKeys=pentatonic();
+for(const [x,pitch] of [[62,61],[109,63],[204,66],[251,68],[298,70]]){
+ auditionAt(blackKeys,x,48,pitch);
+ eq(faceAt(blackKeys.paint(),x-14,16),[255,190,87]);
+}
+eq(blackKeys.ui.key_status,'Key Bb → Bb · Pass');
+blackKeys.state.blackselect(1);
+const ignored=blackKeys.paint();
+eq(ignored.labels.filter(l=>l.size===10).map(l=>l.text),['C#','Eb','F#','Ab','Bb']);
+for(const x of [62,109,204,251,298]){
+ const mid=x-14;
+ assert.ok(ignored.lines.some(([x1,y1,x2,y2])=>x1<mid&&x2>mid&&y1>21&&y2<15));
+ blackKeys.hit(x,48);
+ eq(blackKeys.midi.take(),[]);eq(blackKeys.midi.tasks.length,5);
+ assert.notDeepStrictEqual(faceAt(blackKeys.paint(),mid,16),[255,190,87]);
+}
+eq(blackKeys.ui.key_status,'Key Bb → — · Ignored');
+auditionAt(blackKeys,63,65,65); // D immediately below the C# cap.
+
+// One-note scales can exceed MIDI range within a single input octave.
+const single=instrument();
+single.state.livescale(11,'Custom',1,0);
+eq(single.paint().labels.filter(l=>l.size===17).map(l=>l.text),['B','B','B','B','B','—','—']);
+eq(single.ui.root_status,'Root +1 oct  D → B↑');
+for(const x of [275,322]){
+ single.hit(x,80);
+ eq(single.midi.take(),[]);eq(single.midi.tasks.length,0);
+ eq(single.ui.key_status,x===275?'Key A → — · Out of range':'Key B → — · Out of range');
+ eq(faceAt(single.paint(),x-14,42),[234,232,223]);
+}
+auditionAt(single,228,80,119);
+
+// Offscreen upper roots include the input octave in Live convention and the MIDI number.
+for(const [intervals,hint] of [
+ [major,'Root  C4 (72) → C↑'],
+ [[0,2,3,5,6,7,9,10],'Root  D4 (74) → C↑'],
+ [[0,1,2,3,4,5,6,7,8,9,10,11],'Root  A4 (81) → C↑']
+]){
+ const wide=instrument();wide.state.livescale(0,'Wide',1,...intervals);
+ eq(wide.ui.root_status,hint);
+ eq(wide.paint().labels.some(l=>l.text==='↑'),false);
+}
+
+// Edit shows membership and Root on the same 12 keys. Option always auditions the raw pitch.
+const local=pentatonic();
+local.state.blackselect(1);
+const initial=local.saved(),priorEdit={...local.changes};
+auditionAt(local,133,79,67);
+local.hit(324,136);
+const scaleView=local.paint();
+eq(scaleView.labels.filter(l=>l.size===12).map(l=>l.text),['C','D','E','F','G','A','B']);
+eq(scaleView.labels.filter(l=>l.size===10).map(l=>l.text),['C#','Eb','F#','Ab','Bb']);
+eq(centers.filter(x=>faceAt(scaleView,x,42).join()==='208,220,202'),[24,72,166,214,261]);
+eq(faceAt(scaleView,72,60),[224,180,113]);
+eq(local.ui.key_status,'Root D locked');eq(local.ui.root_status,'Option-click to audition');
+local.hit(86,79);eq(local.midi.take(),[]);eq(local.saved(),initial); // D is locked.
+local.hit(133,79,1);
+eq(local.midi.take(),[144,64,96]);eq(local.ui.key_status,'Audition E');
+eq(faceAt(local.paint(),119,43),[247,194,105]);
+local.midi.tasks.at(-1).run();eq(local.midi.take(),[128,64,0]);eq(local.ui.key_status,'Root D locked');
+auditionAt(local,62,48,61,1);
+eq(local.saved(),initial);eq(local.changes,priorEdit);
+
+// Immediate recognition and the newly mapped pitch agree across the two views.
+local.midi.feed([147,64,90]);eq(local.midi.take(),[147,67,90]);
+local.hit(133,79);
+eq(local.midi.take(),[]);eq(local.ui.status_label,'Playing: D Custom (6 notes)');
+eq(local.ui.scale_menu,12);
+local.hit(282,136);
+eq(local.ui.key_status,'Key E → F · Degree 3');
+eq(local.ui.root_status,'Root +1 oct  B → D↑');
+eq(local.paint().labels.filter(l=>l.size===17).map(l=>l.text),['D','E','F','G','A','C','D']);
+local.midi.feed([144,64,92,128,64,44]);eq(local.midi.take(),[144,65,92,128,65,44]);
+auditionAt(local,133,79,65);auditionAt(local,322,79,74);
+local.midi.feed([131,64,41]);eq(local.midi.take(),[131,67,41]);
+local.select('edit');local.hit(133,79);local.select('play');
+eq(local.ui.status_label,'Playing: D Minor Pentatonic (5 notes)');
+eq(local.ui.scale_menu,10);eq(local.ui.root_status,'Root +1 oct  A → D↑');
+eq(local.midi.take(),[]);eq(local.saved(),initial);
+auditionAt(local,133,79,67);
+
+// Following disallows edits while both kinds of audition and the source warning remain available.
+for(const source of [1,2]){
+ const d=instrument();
+ d.state.livescale(2,'Minor Pentatonic',1,0,3,5,7,10);d.state.sourceselect(source);d.state.blackselect(1);
+ const original=d.saved(),changes={...d.changes};
+ d.select('edit');
+ eq(d.ui.key_status,'Scale locked');
+ d.hit(133,79);eq(d.midi.take(),[]);
+ auditionAt(d,133,79,64,1);auditionAt(d,62,48,61,1);
+ d.select('play');auditionAt(d,133,79,67);
+ eq(d.ui.source_status,source===1?'Following Live':'Waiting for Host');
+ eq(d.saved(),original);eq(d.changes,changes);
+}
+
+// Panic clears a selected Play key and any overlapping Edit preview and queued releases.
+const stopped=pentatonic();
+stopped.hit(133,79);stopped.select('edit');stopped.hit(133,79,1);
+eq(stopped.midi.take(),[144,67,96,144,64,96]);
+stopped.select('panic');
+eq(stopped.midi.take(),[128,67,0,128,64,0,...Array.from({length:16},(_,ch)=>[176+ch,64,0,176+ch,123,0]).flat()]);
+eq(stopped.ui.key_status,'Root D locked');eq(stopped.lights(),0);
+stopped.select('play');
+eq(stopped.ui.key_status,'Select a key');eq(faceAt(stopped.paint(),119,43),[234,232,223]);
+stopped.midi.tasks.forEach(t=>t.runQueued());eq(stopped.midi.take(),[]);
+
+stopped.select('edit');stopped.hit(133,79,1);
+stopped.midi.feed([176,123,0]);
+eq(stopped.ui.key_status,'Root D locked');eq(stopped.lights(),0);
 
 // LiveAPI/Task are host boundaries; exercise the real API, state and MIDI scripts
 // through their Max messages, without opening Live or inspecting model internals.
@@ -155,19 +341,19 @@ c=make();c.configure(0,...octatonic);
 c.feed([146,64,248,79,64,0,178,64,127,226,0,64,194,5,210,80,242,1,2,240,1,248,2,247]);
 eq(c.take(),[248,146,63,79,146,63,0,178,64,127,226,0,64,194,5,210,80,242,1,2,240,1,248,2,247]);
 // VS19/20: Real screen audition remains independent of variable scale and physical ignore.
-for(const [x,y,pitch] of [[25,70,60],[100,10,63],[50,10,61]]) {
- device=instrument();device.state.livescale(0,'Octatonic',1,...octatonic);device.state.blackselect(1);
+for(const [x,y,pitch] of [[25,53,60],[100,10,63],[50,10,61]]) {
+ device=editor();device.state.livescale(0,'Octatonic',1,...octatonic);device.state.blackselect(1);
  before=device.saved();device.click(x,y,1);eq(device.saved(),before);eq(device.midi.take(),[144,pitch,96]);eq(device.lights(),1);
  device.midi.tasks[0].run();eq(device.midi.take(),[128,pitch,0]);eq(device.lights(),0);
 }
 // Variable mapped octaves and channels keep the shared pitch-class light until last release.
-device=instrument();device.state.livescale(0,'Octatonic',1,...octatonic);
+device=editor();device.state.livescale(0,'Octatonic',1,...octatonic);
 device.midi.feed([144,60,81,145,74,82]);eq(device.midi.take(),[144,60,81,145,72,82]);eq(device.lights(),1);
 device.midi.feed([128,60,33]);eq(device.midi.take(),[128,60,33]);eq(device.lights(),1);
 device.midi.feed([129,74,34]);eq(device.midi.take(),[129,72,34]);eq(device.lights(),0);
 // Panic/system reset invalidate an already queued audition even if the new target collides.
 for(const reset of [m=>m.panic(),m=>m.feed([255])]) {
- device=instrument();device.state.livescale(0,'Octatonic',1,...octatonic);device.click(100,10,1);
+ device=editor();device.state.livescale(0,'Octatonic',1,...octatonic);device.click(100,10,1);
  const stale=device.midi.tasks[0];device.midi.feed([145,74,83,176,64,127]);device.midi.take();reset(device.midi);
  const out=device.midi.take();
  if(out[0]===255)eq(out,[255]);

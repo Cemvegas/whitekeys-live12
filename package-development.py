@@ -92,11 +92,32 @@ def integrity():
         raise ValueError('Removed Mode or Apply controls remain')
     if p.get('openrect') != [0, 0, 360, 169]:
         raise ValueError('Expected 360 by 169 Live device panel')
+    controls = {'keyboard', 'root', 'scale', 'black', 'source', 'host', 'panic', 'play', 'edit',
+                'key_status', 'root_status', 'status', 'sourceinfo'}
+    if not all(boxes.get(name, {}).get('presentation') for name in controls):
+        raise ValueError('Missing visible keyboard or panel control')
+    panel = {}
     for box in boxes.values():
         if box.get('presentation'):
             x, y, width, height = box['presentation_rect']
             if min(x, y) < 0 or min(width, height) <= 0 or x + width > 360 or y + height > 169:
                 raise ValueError('Presentation control outside panel: ' + box['id'])
+            for name, (left, top, right, bottom) in panel.items():
+                if x < right and y < bottom and left < x + width and top < y + height:
+                    raise ValueError(f"Overlapping panel controls: {name} and {box['id']}")
+            panel[box['id']] = x, y, x + width, y + height
+    view_routes = {(('init', 0), ('keyboard', 0))}
+    for index, name in enumerate(('play', 'edit')):
+        button = boxes[name]
+        message = boxes.get(name + 'msg', {})
+        if (button.get('maxclass') != 'textbutton' or button.get('mode') != 1
+                or button.get('parameter_enable') != 0 or name in p['parameters']
+                or button.get('varname') != name + '_view' or button.get('ignoreclick')
+                or message.get('maxclass') != 'message' or message.get('text') != f'viewselect {index}'):
+            raise ValueError('Invalid transient keyboard control: ' + name)
+        view_routes |= {((name, 0), (name + 'msg', 0)), ((name + 'msg', 0), ('keyboard', 0))}
+    if not view_routes <= routes:
+        raise ValueError('Missing keyboard view route')
     if boxes['keyboard']['presentation_rect'][2:] != [332, 62]:
         raise ValueError('Scale Keyboard must retain 332 by 62 size')
     if boxes['store']['text'] != 'pattr scale_state @bindto model @parameter_enable 1' or boxes['model'].get('varname') != 'model':

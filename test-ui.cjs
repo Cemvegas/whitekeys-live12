@@ -24,3 +24,51 @@ console.log('Scale Source panel routing, Local/Live MIDI, Host/WhiteKeys transit
 assert.equal(patch.lines.find(x=>x.patchline.source[0]==='host').patchline.source[1],0);assert.equal(boxes.host.mode,1);assert.equal(boxes.hostlabel,undefined);assert.deepEqual(boxes.host.bgoncolor,[242/255,201/255,76/255,1]);assert.deepEqual(boxes.host.presentation_rect,[251,4,45,19]);
 
 assert.equal(boxes.conflict,undefined);assert.equal(boxes.conflictprep,undefined);
+
+// #30: the two native buttons switch one keyboard without sending any state or MIDI.
+const keyboard={patcher:state.patcher,mgraphics:{init(){},redraw(){}}};
+vm.createContext(keyboard);vm.runInContext(fs.readFileSync(__dirname+'/whitekeys-keyboard.js','utf8'),keyboard);
+function panelMessage(from,to){
+ const route=patch.lines.find(({patchline:l})=>l.source[0]===from&&l.source[1]===0&&l.destination[0]===to);
+ assert.ok(route,'Missing panel route from '+from+' to '+to);
+ const [selector,...args]=boxes[from].text.split(' ');
+ keyboard[selector](...args.map(Number));
+}
+function chooseView(id){
+ const button=boxes[id];
+ assert.strictEqual(button.maxclass,'textbutton');
+ assert.strictEqual(button.mode,1);
+ assert.strictEqual(button.parameter_enable,0);
+ assert.ok(!patch.parameters[id]);
+ const route=patch.lines.find(({patchline:l})=>l.source[0]===id&&l.source[1]===0);
+ panelMessage(route.patchline.destination[0],'keyboard');
+}
+bytes.length=0;
+const saved=Array.from(state.getvalueof());
+panelMessage('init','keyboard');
+assert.deepStrictEqual([ui.play_view,ui.edit_view],[1,0]);
+for(const id of ['edit','edit','play']){
+ chooseView(id);
+ assert.deepStrictEqual([ui.play_view,ui.edit_view],id==='edit'?[0,1]:[1,0]);
+}
+assert.deepStrictEqual(bytes,[]);
+assert.deepStrictEqual(Array.from(state.getvalueof()),saved);
+console.log('Native Play and Edit open in Play, select one view and leave the Set and MIDI untouched');
+
+// Keep external labels compact without abbreviating catalog names or source warnings.
+const external='WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW';
+state.livescale(10,external,1,0,1,2,3,4,5,6,7,8,9,10,11);
+assert.match(ui.status_label,/^Playing: Bb W{1,6}… \(12 notes\)$/);
+assert.equal(state.getvalueof()[10],external);
+state.livescale(10,'Major Pentatonic',0,0,2,4,7,9);
+assert.strictEqual(ui.status_label,'Playing: Bb Major Pentatonic (5 notes)');
+assert.strictEqual(ui.source_status,'Following Live - Scale Mode off');
+state.sharingcontext('set-A','session-A','runtime-1');
+select('source',2);
+state.sharingdirectory(JSON.stringify([{set:'set-A',id:'host',session:'session-B',kind:'Local',host:1,blocked:0,label:external}]));
+state.sharingsnapshot(JSON.stringify({set:'set-A',id:'host',session:'session-B',revision:1,root:2,mask:1709,name:'Dorian'}));
+assert.match(ui.source_status,/^Following W{1,10}…$/);
+assert.equal(state.getvalueof()[7],external);
+state.sharingstatus('Source unavailable - different Set');
+chooseView('edit');assert.strictEqual(ui.source_status,'Source unavailable - different Set');
+chooseView('play');assert.strictEqual(ui.source_status,'Source unavailable - different Set');

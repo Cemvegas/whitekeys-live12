@@ -211,7 +211,7 @@
           ],
           "numinlets": 1,
           "numoutlets": 0,
-          "fontsize": 10,
+          "fontsize": 12,
           "fontface": 1,
           "varname": "scale_title",
           "textcolor": [
@@ -577,9 +577,9 @@
           "varname": "black_menu",
           "parameter_enable": 0,
           "items": [
-            "passthrough",
+            "Pass",
             ",",
-            "ignore"
+            "Ignore"
           ],
           "fontsize": 10,
           "bgcolor": [
@@ -688,7 +688,7 @@
           "patching_rect": [
             20,
             520,
-            332,
+            177,
             18
           ],
           "numinlets": 1,
@@ -706,8 +706,8 @@
           "presentation_rect": [
             14,
             148,
-            332,
-            16
+            177,
+            17
           ]
         }
       },
@@ -798,9 +798,9 @@
           "id": "sourceinfo",
           "maxclass": "comment",
           "patching_rect": [
-            20,
+            200,
             520,
-            332,
+            154,
             18
           ],
           "numinlets": 1,
@@ -816,11 +816,12 @@
           "text": "Live unavailable",
           "presentation": 1,
           "presentation_rect": [
-            14,
-            128,
-            332,
-            16
-          ]
+            192,
+            148,
+            154,
+            17
+          ],
+          "textjustification": 2
         }
       },
       {
@@ -927,6 +928,206 @@
           ],
           "numinlets": 1,
           "numoutlets": 1
+        }
+      },
+      {
+        "box": {
+          "id": "play",
+          "maxclass": "textbutton",
+          "patching_rect": [
+            380,
+            55,
+            42,
+            19
+          ],
+          "numinlets": 1,
+          "numoutlets": 3,
+          "presentation": 1,
+          "presentation_rect": [
+            260,
+            127,
+            42,
+            19
+          ],
+          "varname": "play_view",
+          "parameter_enable": 0,
+          "ignoreclick": 0,
+          "mode": 1,
+          "fontsize": 10.5,
+          "fontface": 1,
+          "text": "Play",
+          "texton": "Play",
+          "textcolor": [
+            0.8,
+            0.8431372549019608,
+            0.8313725490196079,
+            1
+          ],
+          "bgcolor": [
+            0.09019607843137255,
+            0.11372549019607843,
+            0.10980392156862745,
+            1
+          ],
+          "textoncolor": [
+            0.09019607843137255,
+            0.16470588235294117,
+            0.13725490196078433,
+            1
+          ],
+          "bgoncolor": [
+            0.5176470588235295,
+            0.8941176470588236,
+            0.7333333333333333,
+            1
+          ],
+          "usebgoncolor": 1,
+          "hint": "Play the mapped note without changing the scale."
+        }
+      },
+      {
+        "box": {
+          "id": "playmsg",
+          "maxclass": "message",
+          "patching_rect": [
+            380,
+            88,
+            90,
+            22
+          ],
+          "numinlets": 2,
+          "numoutlets": 1,
+          "text": "viewselect 0"
+        }
+      },
+      {
+        "box": {
+          "id": "edit",
+          "maxclass": "textbutton",
+          "patching_rect": [
+            490,
+            55,
+            42,
+            19
+          ],
+          "numinlets": 1,
+          "numoutlets": 3,
+          "presentation": 1,
+          "presentation_rect": [
+            304,
+            127,
+            42,
+            19
+          ],
+          "varname": "edit_view",
+          "parameter_enable": 0,
+          "ignoreclick": 0,
+          "mode": 1,
+          "fontsize": 10.5,
+          "fontface": 1,
+          "text": "Edit",
+          "texton": "Edit",
+          "textcolor": [
+            0.8,
+            0.8431372549019608,
+            0.8313725490196079,
+            1
+          ],
+          "bgcolor": [
+            0.09019607843137255,
+            0.11372549019607843,
+            0.10980392156862745,
+            1
+          ],
+          "textoncolor": [
+            0.21176470588235294,
+            0.1411764705882353,
+            0.06274509803921569,
+            1
+          ],
+          "bgoncolor": [
+            1.0,
+            0.7450980392156863,
+            0.3411764705882353,
+            1
+          ],
+          "usebgoncolor": 1,
+          "hint": "Edit the Local scale. Option-click to audition the original note."
+        }
+      },
+      {
+        "box": {
+          "id": "editmsg",
+          "maxclass": "message",
+          "patching_rect": [
+            490,
+            88,
+            90,
+            22
+          ],
+          "numinlets": 2,
+          "numoutlets": 1,
+          "text": "viewselect 1"
+        }
+      },
+      {
+        "box": {
+          "id": "root_status",
+          "maxclass": "comment",
+          "patching_rect": [
+            506,
+            122,
+            118,
+            17
+          ],
+          "numinlets": 1,
+          "numoutlets": 0,
+          "fontsize": 10,
+          "varname": "root_status",
+          "textcolor": [
+            0.5176470588235295,
+            0.8941176470588236,
+            0.7333333333333333,
+            1
+          ],
+          "text": "Root +1 oct",
+          "presentation": 1,
+          "presentation_rect": [
+            139,
+            128,
+            118,
+            17
+          ]
+        }
+      },
+      {
+        "box": {
+          "id": "key_status",
+          "maxclass": "comment",
+          "patching_rect": [
+            376,
+            122,
+            124,
+            17
+          ],
+          "numinlets": 1,
+          "numoutlets": 0,
+          "fontsize": 10,
+          "varname": "key_status",
+          "textcolor": [
+            1,
+            0.7450980392156863,
+            0.3411764705882353,
+            1
+          ],
+          "text": "Select a key",
+          "presentation": 1,
+          "presentation_rect": [
+            14,
+            128,
+            124,
+            17
+          ]
         }
       }
     ],
@@ -1281,6 +1482,67 @@
             0
           ]
         }
+      },
+      {
+        "patchline": {
+          "source": [
+            "init",
+            0
+          ],
+          "destination": [
+            "keyboard",
+            0
+          ],
+          "order": 3
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "play",
+            0
+          ],
+          "destination": [
+            "playmsg",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "playmsg",
+            0
+          ],
+          "destination": [
+            "keyboard",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "edit",
+            0
+          ],
+          "destination": [
+            "editmsg",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "editmsg",
+            0
+          ],
+          "destination": [
+            "keyboard",
+            0
+          ]
+        }
       }
     ],
     "dependency_cache": [
@@ -1368,9 +1630,9 @@
     },
     "autosave": 0,
     "bgcolor": [
-      0.1607843137254902,
-      0.1803921568627451,
-      0.17254901960784313,
+      0.14901960784313725,
+      0.16862745098039217,
+      0.16862745098039217,
       1
     ],
     "parameters": {

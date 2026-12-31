@@ -9,6 +9,7 @@ var follow = 1, root = 0, name = 'Major', notes = scaleNotes[0].slice(0);
 var activeRoot = 0, activeName = 'Major', active = notes.slice(0), black = 0;
 var liveRoot = 0, liveName = 'Major', liveNotes = notes.slice(0), liveMode = 1;
 var sourceMenuSignature='', menuSignature = '', menuEntries = [];
+var mappingSignature = '', editorLock = -1;
 var apiReady = false, apiError = '', sharingNotice = '';
 // Public sharing messages are delivered by the isolated native adapter.
 var currentSet='', currentSession='', runtimeToken='', directory=[], sourceRevision=-1;
@@ -172,32 +173,52 @@ function toggle(pc) {
     if(idx>=0)notes.splice(idx,1);else{notes.push(interval);notes.sort(function(a,b){return a-b;});}
     changed();
 }
-function audition(pc) { pc=Number(pc);if(pc>=0&&pc<12)outlet(0,'audition',60+pc); }
+// Edit auditions a raw pitch class. Play has already received the full mapped MIDI note.
+function audition(pc) { pc=Number(pc);if(integer(pc,0,11))playnote(60+pc); }
+function playnote(n) { n=Number(n);if(integer(n,0,127))outlet(0,'audition',n); }
+// Keep the fixed note count and source warnings visible. Budget only the user-supplied
+// part of each 10 pt label, reserving more room for wide glyphs. Preserve full names in state.
+function shortLabel(value,budget) {
+    var text=value.replace(/[\r\n\t]/g,' '),width=0,cut=0;
+    for(var i=0;i<text.length;i++){
+        var c=text.charAt(i);
+        width+=/[ .ijl]/.test(c)?3:/[mw]/.test(c)?9:/[a-z0-9]/.test(c)?6:/[A-LN-VXYZ]/.test(c)?8:10;
+        if(width>budget)return text.slice(0,cut)+'…';
+        if(width<=budget-10&&!/[\uD800-\uDBFF]/.test(c))cut=i+1;
+    }
+    return text;
+}
 function render() {
-menuEntries=scaleMenu();var menuIndex=0,labels=[];
+    menuEntries=scaleMenu();var menuIndex=0,labels=[];
     for(var i=0;i<menuEntries.length;i++){labels.push(menuEntries[i].label);if(menuEntries[i].label===name)menuIndex=i;}
     var signature=labels.join('|');
     var sm=ui('scale_menu');if(sm && menuSignature!==signature){menuSignature=signature;sm.message('clear');for(i=0;i<labels.length;i++)sm.message('append',labels[i]);}
     setui('root_menu',root);setui('scale_menu',menuIndex);setui('source_menu',sourceKind==='Live'?1:(sourceKind==='WhiteKeys'?2:0));setui('host_toggle',hostActive&&!identityBlocked?1:0);setui('black_menu',black);
     setui('scale_title','WhiteKeys');
-    var visibleName=activeName.length>28?activeName.slice(0,25)+'...':activeName;
+    var visibleName=scaleNames.indexOf(activeName)>=0?activeName:shortLabel(activeName,68);
     var text='Playing: '+pitchNames[activeRoot]+' '+visibleName+' ('+active.length+(active.length===1?' note)':' notes)');
-    var sourceText=sourceKind==='Local'?'Local':(sourceKind==='WhiteKeys'?(sourceAvailable?'Following '+sourceLabel:'Waiting for Host'):(apiReady?'Following Live':'Live unavailable'));
+    var sourceText=sourceKind==='Local'?'Local':(sourceKind==='WhiteKeys'?(sourceAvailable?'Following '+shortLabel(sourceLabel,98):'Waiting for Host'):(apiReady?'Following Live':'Live unavailable'));
     if(follow&&apiReady&&!liveMode)sourceText+=' - Scale Mode off';
     setui('source_status',sharingNotice||sourceText);
     var status=ui('status_label');if(status){status.message('set',text);status.message('textcolor',184/255,197/255,186/255,1);}
-    var editable=sourceKind==='Local'?0:1;
+    var locked=sourceKind==='Local'?0:1;
+    if(locked!==editorLock){editorLock=locked;outlet(1,'editlock',locked);}
     var controls=['root_menu','scale_menu'];
-    for(var j=0;j<controls.length;j++){var control=ui(controls[j]);if(control)control.message('ignoreclick',editable);}
+    for(var j=0;j<controls.length;j++){var control=ui(controls[j]);if(control)control.message('ignoreclick',locked);}
     var sourceMenu=ui('source_menu'),sourceLabels=['Local','Follow Live','Follow WhiteKeys'];
     if(sourceMenu)sourceMenu.message('ignoreclick',identityChanging()?1:0);
     var sourceSignature=sourceLabels.join('|');if(sourceMenu&&sourceMenuSignature!==sourceSignature){sourceMenuSignature=sourceSignature;sourceMenu.message('clear');for(i=0;i<sourceLabels.length;i++)sourceMenu.message('append',sourceLabels[i]);}
     setui('source_menu',sourceKind==='Live'?1:(sourceKind==='WhiteKeys'?2:0));
     var hostControl=ui('host_toggle');if(hostControl){hostControl.message('usebgoncolor',1);hostControl.message('ignoreclick',identityChanging()||sourceIdentityConflict?1:0);}
     if(identityBlocked)setui('source_status','Identity conflict');else if(currentSet&&setIdentity!==currentSet)setui('source_status','Source unavailable - different Set');
-    outlet(1,['view',root,mask(notes)]);
-    outlet(0,'blackkeys',black);
-    outlet(0,['configure',activeRoot].concat(active));
+    var mapping=[activeRoot,mask(active),black].join('|');
+    if(mapping!==mappingSignature){
+        mappingSignature=mapping;
+        outlet(1,['view',activeRoot,mask(active)]);
+        outlet(0,'blackkeys',black);
+        outlet(0,['configure',activeRoot].concat(active));
+        outlet(0,'keymap',60);
+    }
     // Configure local MIDI before a named notification can re-enter this device.
     // V4 stores the selected Host and Sounding Scale. Session and revision stay transient.
     outlet(2,'sharingstate',JSON.stringify({record:getvalueof(),valid:recordValid?1:0,

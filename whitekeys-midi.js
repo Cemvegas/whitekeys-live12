@@ -120,3 +120,19 @@ function panic() {
     for (var ch = 0; ch < 16; ch++) { send([176 + ch, 64, 0]); send([176 + ch, 123, 0]); }
     pending = {}; counts = {}; status = 0; data = []; sysex = false;
 }
+
+// JSUI requests the same pitches a physical note-on would use, without playing them.
+function keymap(n) {
+    n = Number(n);
+    if (n !== Math.floor(n) || n < 0 || n > 127 || white[n % 12] === undefined) return;
+    var base = n - n % 12, nextRoot = -1, i, pitch;
+    // A full twelve-degree scale can put the next root beyond this keyboard.
+    for (i = n + 1; i <= Math.min(n + 24, 127); i++) {
+        if (white[i % 12] === undefined) continue;
+        pitch = mapped(i);
+        if (pitch >= 0 && pitch % 12 === root) { nextRoot = i; break; }
+    }
+    var message = ['keymap', base, nextRoot];
+    for (i = base; i < base + 12; i++) message.push(i <= 127 ? mapped(i) : -1);
+    outlet(1, message);
+}
