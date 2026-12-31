@@ -130,6 +130,69 @@ console.log('Local membership, scale selection and Follow Live deliver Root, mem
 }
 console.log('An old Host cannot publish during handoff or change the new scale with a delayed notification');
 
+// Follow WhiteKeys turns the Host off before either device polls.
+{
+ const delayed=[];
+ let nativeCalls=0;
+ const {host,follower}=connectedPair({deliverNamed:send=>delayed.push(send),observe(){nativeCalls++;}});
+ host.state.rootselect(9);
+ nativeCalls=0;
+ host.state.sourceselect(2);
+ assert.equal(last(host.ui,'host_toggle'),0);
+ delayed.pop()();
+ assert.deepEqual(follower.note(),[144,67,90,128,67,23]);
+ assert.equal(nativeCalls,0,'Revoking a publication must not traverse the Set');
+ follower.transport.pollOnce();
+ assert.equal(last(follower.ui,'source_status'),'Waiting for Host');
+ assert.deepEqual(follower.note(),[144,67,90,128,67,23]);
+ host.state.hostselect(1);
+ follower.transport.pollOnce();
+ assert.deepEqual(follower.note(),[144,69,90,128,69,23]);
+}
+console.log('Switching a Host to Follow WhiteKeys rejects queued changes until sharing resumes');
+
+// Returning to Local immediately must neither restore an explicit Host
+// role nor cancel a handoff already requested by another device.
+for(const handoff of [false,true]){
+ const {host,follower}=connectedPair();
+ const successor=make(1702,record('successor',0,2));
+ successor.transport.init();
+ host.state.hostselect(1);
+ follower.transport.pollOnce();
+ if(handoff)successor.state.hostselect(1);
+ host.state.sourceselect(2);
+ host.state.sourceselect(0);
+ host.state.rootselect(9);
+ host.transport.pollOnce();follower.transport.pollOnce();
+ assert.equal(last(host.ui,'host_toggle'),0);
+ if(handoff)assert.deepEqual(follower.note(),[144,62,90,128,62,23]);
+ else {
+  assert.equal(last(follower.ui,'source_status'),'Waiting for Host');
+  assert.deepEqual(follower.note(),[144,67,90,128,67,23]);
+ }
+}
+console.log('A quick return to Local leaves the previous Host off and preserves any handoff');
+
+// An invalid pattr restore must suspend the previous Host publication, even
+// before the Host polls. Restoring a valid record reconnects automatically.
+{
+ const delayed=[];
+ const {host,follower}=connectedPair({deliverNamed:send=>delayed.push(send)});
+ host.state.hostselect(1);
+ follower.transport.pollOnce();
+ host.state.rootselect(9);
+ host.state.setvalueof(4,'broken');
+ delayed.pop()();
+ assert.deepEqual(follower.note(),[144,67,90,128,67,23]);
+ follower.transport.pollOnce();
+ assert.deepEqual(follower.note(),[144,67,90,128,67,23]);
+ host.state.setvalueof(...record('fast-host',1,2));
+ host.transport.pollOnce();follower.transport.pollOnce();
+ assert.deepEqual(follower.note(),[144,62,90,128,62,23]);
+ assert.match(last(follower.ui,'source_status'),/Following/);
+}
+console.log('An invalid restore suspends delayed and polled Host changes until valid restoration');
+
 // Max can re-enter the sender before messnamed returns. Both MIDI engines
 // must already use the new scale when the notification has been delivered.
 {
