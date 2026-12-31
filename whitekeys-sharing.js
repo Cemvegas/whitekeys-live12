@@ -18,6 +18,7 @@ function send(){
 }
 
 var sourceSession='',sourceRevision=-1;
+function scaleKey(value){return value[8]+'|'+value[9]+'|'+value[10];}
 function deliverSnapshot(s,selected){
     // A Follower can reselect the same Host after playing a different scale in Local.
     // Only the model knows which revision it has actually accepted for this selection.
@@ -47,8 +48,7 @@ function sharingstate(json){
     }
     // Model feedback also covers role, identity, status and received snapshots.
     // Only an already enabled Host changing its Sounding Scale can publish.
-    if(record[4]===1&&
-       (previous[8]!==record[8]||previous[9]!==record[9]||previous[10]!==record[10]))publishScale();
+    if(record[4]===1&&scaleKey(previous)!==scaleKey(record))publishScale();
 }
 function nativeanchor(){var a=arrayfromargs(arguments);if(a[0]!=='id'||!runtime)return;anchor=Number(a[1])||0;
     foreign=!!record&&record[2]!=='unresolved'&&anchor!==master;
@@ -124,6 +124,11 @@ function sharinghost(actionSession,sequence,enabled){
     else if(!s.role&&record[4]===1)s.role={runtime:'',session:''};
     write(table);tick();
 }
+function beginPublicationEpoch(s){
+    var entry=s.entries[runtime];
+    transportEpoch=uid();revision=0;
+    entry.epoch=transportEpoch;entry.revision=revision;
+}
 function applyRole(s){
     if(s.role){
         if(identityTransaction(s,runtime)||identityProtectsRole(s))return;
@@ -131,7 +136,7 @@ function applyRole(s){
         var target=s.entries[s.role.runtime];
         if(!target||target.session!==s.role.session||(s.role.runtime===runtime&&record[3]==='WhiteKeys'))s.role={runtime:'',session:''};
         var enabled=s.role.runtime===runtime&&s.role.session===session?1:0;
-        if(enabled&&roleGeneration!==s.role.generation){roleGeneration=s.role.generation;transportEpoch=uid();revision=0;s.entries[runtime].epoch=transportEpoch;s.entries[runtime].revision=revision;}
+        if(enabled&&roleGeneration!==s.role.generation){roleGeneration=s.role.generation;beginPublicationEpoch(s);}
         if(record[4]!==enabled){send('sharingrole',enabled,0);s.entries[runtime].record=record;}
     }
 }
@@ -196,7 +201,11 @@ function advanceIdentity(table,s){
         var applied=true;for(r in tx.assignments)if(s.entries[r].record[1]!==tx.assignments[r].id||s.entries[r].record[4]!==tx.assignments[r].host)applied=false;
         // Keep role edits locked while the local unblock is acknowledged.
         send('sharingrole',record[4],0,1);
-        if(applied){tx.committed=1;if(lastResolution!==t){lastResolution=t;transportEpoch=uid();revision=0;s.entries[runtime].epoch=transportEpoch;s.entries[runtime].revision=revision;}write(table);send('sharingblocked',0);s.entries[runtime].record=record;write(table);}
+        if(applied){
+            tx.committed=1;
+            if(lastResolution!==t){lastResolution=t;beginPublicationEpoch(s);}
+            write(table);send('sharingblocked',0);s.entries[runtime].record=record;write(table);
+        }
         var cleared=applied;for(r in tx.assignments)if(s.entries[r].record[12]===1)cleared=false;
         if(!cleared){
             send('sharingdirectory','[]');send('sharingstatus','Identity conflict');
@@ -253,7 +262,7 @@ function sharingupdate(event,sourceScope,epoch){
 // A new Host epoch already distinguishes reactivation and handoff.
 // Within that epoch only changes to the Sounding Scale need a revision.
 function updateRevision(){
-    var key=record[8]+'|'+record[9]+'|'+record[10];
+    var key=scaleKey(record);
     if(key===snapshotKey)return false;
     snapshotKey=key;revision++;return true;
 }
