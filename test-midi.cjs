@@ -32,7 +32,7 @@ for (const reset of [c=>c.panic(),c=>c.feed([255])]) {
 // #5: Real keyboard/model/MIDI messages connected at their public Max outlets.
 const patch=JSON.parse(fs.readFileSync(__dirname+'/WhiteKeys Live 12.maxpat')).patcher;
 const boxes=Object.fromEntries(patch.boxes.map(({box})=>[box.id,box]));
-function instrument(){
+function instrument(onKeyboardMessage){
  let key,state,midi,scene,ink,shape,point,size;
  const ui={},changes={saved:0,shared:0};
  const patcher={getnamed:n=>({message:(command,value)=>{if(command==='set')ui[n]=value}})};
@@ -50,7 +50,7 @@ function instrument(){
  const [left,top,width,height]=boxes.keyboard.presentation_rect;
  key={mgraphics:graphics,patcher,box:{rect:[0,0,width,height]},outlet:(i,...a)=>deliver(state,a)};
  vm.createContext(key);vm.runInContext(fs.readFileSync(__dirname+'/'+boxes.keyboard.filename,'utf8'),key);
- midi=make(a=>deliver(key,a));
+ midi=make(a=>{if(onKeyboardMessage)onKeyboardMessage(a);deliver(key,a)});
  state={arrayfromargs:a=>Array.from(a),notifyclients(){changes.saved++},patcher,outlet:(i,...a)=>{
   if(i===2){changes.shared++;return}
   deliver(i===0?midi:key,a.length===1&&Array.isArray(a[0])?a[0]:a)
@@ -369,3 +369,136 @@ live.values.root_note=[7];live.values.scale_intervals=[0];live.change();live.flu
 live.midi.feed([160,72,77,128,72,41,144,69,94,128,69,42]);eq(live.midi.take(),[160,70,77,128,70,41,144,127,94,128,127,42]);
 live.api.notifydeleted();
 console.log(checks+' final MIDI/API/variable performance assertions passed');
+
+// #31: Observe both MIDI outlets while the real Scale Keyboard receives its messages.
+function trackedInstrument() {
+ const events=[];
+ const device=instrument(message=>{
+  if(['physical','playing','clear','clearvoice'].includes(message[0]))events.push(Array.from(message));
+ });
+ device.select('edit');
+ return {...device,takeEvents:()=>events.splice(0)};
+}
+// In D Minor Pentatonic, two physical Es sound G and C in different octaves.
+{
+ const {state,midi,takeEvents}=trackedInstrument();
+ state.livescale(2,'Minor Pentatonic',1,0,3,5,7,10);
+ midi.feed([147,64,92,76,78]);
+ eq(midi.take(),[147,67,92,147,84,78]);
+ eq(takeEvents(),[
+  ['playing',147,67,92],['physical',147,64,67,92],
+  ['playing',147,84,78],['physical',147,76,84,78]
+ ]);
+ // A repeat after switching to Local C Minor keeps both targets for pressure,
+ // then releases the earlier E first. A zero-velocity note-on releases the upper E.
+ state.sourceselect(0);
+ state.rootselect(0);
+ state.scaleselect(1);
+ midi.feed([147,64,80,163,64,47,131,64,34,147,76,0,163,64,40,131,64,16]);
+ eq(midi.take(),[147,63,80,163,67,47,163,63,47,131,67,34,147,84,0,163,63,40,131,63,16]);
+ eq(takeEvents(),[
+  ['playing',147,63,80],['physical',147,64,63,80],
+  ['playing',131,67,34],['physical',131,64,67,34],
+  ['playing',147,84,0],['physical',147,76,84,0],
+  ['playing',131,63,16],['physical',131,64,63,16]
+ ]);
+}
+// In C Minor a silent Eb, followed by Pass, must release before the new Eb.
+// The two playable keys share output 63 on each channel, in either release order.
+for(const [first,last] of [[64,63],[63,64]]) {
+ const {state,midi,takeEvents,lights}=trackedInstrument();
+ state.livescale(0,'Minor',1,...minor);
+ state.blackselect(1);
+ for(let ch=0;ch<16;ch++) {
+  midi.feed([144+ch,63,81]);
+  eq(midi.take(),[]);
+  eq(takeEvents(),[['physical',144+ch,63,-1,81]]);
+ }
+ eq(lights(),0);
+ state.blackselect(0);
+ for(let ch=0;ch<16;ch++) {
+  const on=144+ch,off=128+ch;
+  midi.feed([on,64,88,63,94,off,63,19,first,23]);
+  eq(midi.take(),[on,63,88,on,63,94]);
+  eq(takeEvents(),[
+   ['playing',on,63,88],['physical',on,64,63,88],
+   ['playing',on,63,94],['physical',on,63,63,94],
+   ['physical',off,63,-1,19],['physical',off,first,63,23]
+  ]);
+ }
+ for(let ch=0;ch<16;ch++) {
+  eq(lights(),1);
+  midi.feed([128+ch,last,40]);
+  eq(midi.take(),[128+ch,63,40]);
+  eq(takeEvents(),[['playing',128+ch,63,40],['physical',128+ch,last,63,40]]);
+ }
+ eq(lights(),0);
+}
+// Both out-of-range ends of a one-note scale occupy their own release slot.
+for(const input of [50,71]) {
+ const {state,midi,takeEvents}=trackedInstrument();
+ state.livescale(0,'Custom',1,0);
+ midi.feed([144,input,99]);
+ state.livescale(0,'Major',1,...major);
+ midi.feed([144,input,87,128,input,14,160,input,64,144,input,0]);
+ eq(midi.take(),[144,input,87,160,input,64,144,input,0]);
+ eq(takeEvents(),[
+  ['physical',144,input,-1,99],
+  ['playing',144,input,87],['physical',144,input,input,87],
+  ['physical',128,input,-1,14],
+  ['playing',144,input,0],['physical',144,input,input,0]
+ ]);
+}
+// Audition can finish while the same physical target is held. Clearing channel
+// one then drops its pending release and timer without affecting channel two.
+{
+ const {state,midi,takeEvents,lights}=trackedInstrument();
+ state.livescale(0,'Minor',1,...minor);
+ state.audition(3);
+ midi.feed([144,64,80]);
+ midi.tasks[0].run();
+ eq(midi.take(),[144,63,96,144,63,80]);
+ eq(takeEvents(),[['playing',144,63,96],['playing',144,63,80],['physical',144,64,63,80]]);
+ state.audition(3);
+ midi.feed([145,64,91,176,123,0,128,64,14]);
+ eq(midi.take(),[144,63,96,145,63,91,176,123,0]);
+ eq(takeEvents(),[
+  ['playing',144,63,96],['playing',145,63,91],['physical',145,64,63,91],['clearvoice',0]
+ ]);
+ eq(lights(),1);
+ midi.feed([144,64,94]);
+ midi.tasks[1].runQueued();
+ midi.feed([129,64,35,128,64,36]);
+ eq(midi.take(),[144,63,94,129,63,35,128,63,36]);
+ eq(takeEvents(),[
+  ['playing',144,63,94],['physical',144,64,63,94],
+  ['playing',129,63,35],['physical',129,64,63,35],
+  ['playing',128,63,36],['physical',128,64,63,36]
+ ]);
+ eq(lights(),0);
+}
+// Panic and system reset clear all inputs once. Neither the old physical
+// releases nor an already queued Audition can close a fresh voice.
+for(const panic of [true,false]) {
+ const {state,midi,takeEvents,lights}=trackedInstrument();
+ state.livescale(0,'Minor',1,...minor);
+ midi.feed([144,64,75,63,88]);
+ state.audition(3);
+ const old=midi.tasks[0];
+ midi.take();takeEvents();
+ if(panic)midi.panic();else midi.feed([255]);
+ midi.feed([128,64,32,63,29]);
+ const silence=Array.from({length:16},(_,ch)=>[176+ch,64,0,176+ch,123,0]).flat();
+ eq(midi.take(),panic?[128,63,0,...silence]:[255]);
+ eq(takeEvents(),panic?[['clear'],['playing',128,63,0]]:[['clear']]);
+ eq(lights(),0);
+ midi.feed([144,64,82]);
+ old.runQueued();
+ midi.feed([128,64,51]);
+ eq(midi.take(),[144,63,82,128,63,51]);
+ eq(takeEvents(),[
+  ['playing',144,63,82],['physical',144,64,63,82],
+  ['playing',128,63,51],['physical',128,64,63,51]
+ ]);
+}
+console.log(checks+' total assertions including physical Scale Keyboard messages');

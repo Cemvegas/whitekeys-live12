@@ -58,9 +58,10 @@ function playing(s,n,v){
     }
     mgraphics.redraw();
 }
-function clear(){held={};selected=-1;preview=-1;readout();mgraphics.redraw();}
+function clear(){held={};heldInputs={};selected=-1;preview=-1;readout();mgraphics.redraw();}
 function clearvoice(ch){
     for(var k in held)if(Number(k.split(':')[0])===Number(ch))delete held[k];
+    for(k in heldInputs)if(Number(k.split(':')[0])===Number(ch))delete heldInputs[k];
     if(Number(ch)===0&&preview>=0){preview=-1;readout();}
     mgraphics.redraw();
 }
@@ -178,3 +179,16 @@ function onclick(x,y,but,cmd,shift,capslock,option,ctrl){
     if(outputs[pc]>=0)outlet(0,'playnote',outputs[pc]);
 }
 function onresize(){mgraphics.redraw();}
+
+// A physical key and the output sounding for it can have different lifetimes.
+var heldInputs = {};
+function physical(s, input, output, velocity) {
+    var key = (s & 15) + ':' + input;
+    if ((s & 240) === 144 && velocity > 0) {
+        if (!heldInputs[key]) heldInputs[key] = [];
+        heldInputs[key].push(output);
+    } else if (heldInputs[key]) {
+        heldInputs[key].shift();
+        if (!heldInputs[key].length) delete heldInputs[key];
+    }
+}

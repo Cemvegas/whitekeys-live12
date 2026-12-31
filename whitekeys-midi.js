@@ -34,24 +34,28 @@ function mapped(n) {
 }
 function note(s, n, v) {
     var ch = s & 15, key = ch + ':' + n, out, target;
-    if ((s & 240) === 144 && v > 0) {
+    var pressed = (s & 240) === 144 && v > 0;
+    if (pressed) {
         out = mapped(n);
         if (!pending[key]) pending[key] = [];
         pending[key].push(out);
-        if (out < 0) return;
-        target = ch + ':' + out;
-        counts[target] = (counts[target] || 0) + 1;
-        send([s, out, v]); // Every note-on retains its velocity, including retriggers.
     } else {
         if (!pending[key] || !pending[key].length) return;
         out = pending[key].shift();
         if (!pending[key].length) delete pending[key];
-        if (out < 0) return;
-        target = ch + ':' + out;
-        counts[target]--;
-        // Colliding passthrough/mapped voices close only after the final key release.
-        if (counts[target] <= 0) { delete counts[target]; send([s, out, v]); }
     }
+    if (out >= 0) {
+        target = ch + ':' + out;
+        if (pressed) {
+            counts[target] = (counts[target] || 0) + 1;
+            send([s, out, v]); // Every note-on retains its velocity, including retriggers.
+        } else if (--counts[target] <= 0) {
+            delete counts[target];
+            send([s, out, v]); // Only the final owner releases a shared output.
+        }
+    }
+    // Silent keys and early releases still change the physical keyboard.
+    outlet(1, 'physical', s, n, out, v);
 }
 function clearChannel(ch) {
     channelEpoch[ch] = (channelEpoch[ch] || 0) + 1;
