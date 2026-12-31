@@ -1,6 +1,7 @@
 # WhiteKeys Live 12 — anlık düzenleme geliştirme paketi
 
-**DEVELOPMENT — kullanıcı tarafından daraltılan Live kabul kapsamı tamamlandı (#22).** İstisnalar ve kullanıcı sonuçları [kabul formunda](HOST-SONUC-FORMU.md). Local, Follow Live ve aynı Set içindeki WhiteKeys Host/Follower paylaşımı uygulanmıştır. Kimlik çakışması otomatik çözülür; manuel aday seçimi yoktur. #19 teşhis kabulü bu üretim sürümünün gerçek Live kabulünün yerine geçmez. Paylaşım adımları ve otomatik test kapsamı: [Üretim paylaşımı](docs/production-sharing.md).
+**Live 13 kullanıcı kabulü (#28) bekliyor.** [Kabul formunda](HOST-SONUC-FORMU.md) iki sürümün karşılaştırması ile önceki sürümün #22 sonuçları ve istisnaları ayrı tutulur. [Üretim paylaşımı](docs/production-sharing.md) Host ve Follower davranışını ve otomatik kontrolleri açıklar.
+
 ## Kurulum
 
 1. Tek dosyalık sürüm için `outputs/standalone/WhiteKeys Live 12.amxd` dosyasını kalıcı bir klasöre kopyalayın. Beş betik dosyanın içindedir. Geliştirme ZIP'ini kullanıyorsanız arşivi açın ve içindeki AMXD ile beş `whitekeys-*.js` dosyasını bir arada tutun.
@@ -27,7 +28,7 @@ Basılı notalar gam/kaynak/Root değişiminde yeniden akort edilmez; özgün he
 - UI06: 1, 5, 7, 8, 12 notalı gamlarda aşağı/yukarı sıra, velocity, Black Keys ve MIDI sınırlarını ham mesajla doğrula.
 - UI07: Eski v2/v3 Set kopyasını aç. Uygulanmamış eski taslak yerine Sounding Scale korunmalı. Yeni v4 kaydet/aç; gam ve Black Keys aynı olmalı. V4 eski cihaz sürümlerinde açılma garantisi taşımaz.
 
-Host paylaşımının normal yeniden açılış, çoğaltma, kaynak kaybı ve Set izolasyonu kullanıcı tarafından geçti bildirildi; docs/production-sharing.md adımlarını kullanın.
+Live 13’te Host takibi, devir, yeniden bağlantı, çoğaltma ve kaydet/aç gözlemlerini [#28 karşılaştırmasına](HOST-SONUC-FORMU.md) kaydedin.
 
 ## Otomatik kontroller
 

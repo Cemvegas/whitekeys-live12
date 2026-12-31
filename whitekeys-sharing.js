@@ -31,9 +31,23 @@ function sharingstate(json){
     record=s.record;validRecord=s.valid===1?1:0;
     if(!validRecord)lastMessages={};
     sourceSession=s.sourceSession||'';sourceRevision=s.sourceRevision;
+    if(!previous||previous[4]!==1)return;
+    // Follow WhiteKeys and an invalid restore bypass the Host button.
+    // Revoke the old publication before a queued change reaches a Follower.
+    if(!validRecord||record[3]==='WhiteKeys'){
+        var table=read(),set=table[scope],own=set&&set.entries[runtime];
+        if(!own||own.session!==session||own.excluded)return;
+        if(!validRecord)own.valid=0;
+        else {
+            own.record=record;
+            if(set.role&&set.role.runtime===runtime&&set.role.session===session)set.role={runtime:'',session:''};
+        }
+        write(table);
+        return;
+    }
     // Model feedback also covers role, identity, status and received snapshots.
     // Only an already enabled Host changing its Sounding Scale can publish.
-    if(previous&&previous[4]===1&&validRecord&&record[4]===1&&
+    if(record[4]===1&&
        (previous[8]!==record[8]||previous[9]!==record[9]||previous[10]!==record[10]))publishScale();
 }
 function nativeanchor(){var a=arrayfromargs(arguments);if(a[0]!=='id'||!runtime)return;anchor=Number(a[1])||0;

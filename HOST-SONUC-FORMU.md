@@ -1,4 +1,25 @@
-# Üretim WhiteKeys — gerçek Live kabul sonuç formu (#22)
+# WhiteKeys kullanıcı kabulü
+
+## Live 13 karşılaştırması · [#28](https://github.com/Cemvegas/whitekeys-live12/issues/28)
+
+**Kullanıcı kararı bekleniyor.** Takılma eski bir sürümde bildirildi. [Karşılaştırma sürümü `cd56cb5`](https://github.com/Cemvegas/whitekeys-live12/commit/cd56cb5) ile aynı sorun henüz doğrulanmadı.
+
+Aynı Set’in iki ayrı kopyasında önce `cd56cb5` sürümünü, sonra yeni bağımsız AMXD’yi deneyin. Her koşumda yalnızca ilgili sürümü yükleyin. Piyano ve bas kanallarına aynı MIDI girişini verin. İki kanalın Post FX MIDI çıkışlarını ayrı kaydedin. Özgün MIDI kanalını doğrulamak için ham note-on ve note-off mesajlarını saklayın.
+
+| Koşum ve gözlemler | `cd56cb5` | Yeni AMXD |
+|---|---|---|
+| Tarih, test eden, Set kopyası ve cihaz sürümü veya SHA-256 | Bekliyor | Bekliyor |
+| Live 13 ve Max sürümleri | Bekliyor | Bekliyor |
+| Açılışta, çalarken ve gam değişiminde takılma (üçünü ayrı yazın) | Bekliyor | Bekliyor |
+| Piyano Local / Sol majör ve Host açık. Bas Follow WhiteKeys ile otomatik bağlanır. | Bekliyor | Bekliyor |
+| Sol majörden La majöre geçin. İlk yeni MIDI 60 iki çıkışta da 69 verir. | Bekliyor | Bekliyor |
+| Geçişi tekrarlayın. Sol majörde MIDI 60’ı tutun. Çıkan 67 kesilmez, bırakınca iki çıkışta da özgün MIDI kanalında kapanır. | Bekliyor | Bekliyor |
+| Host’u kapatın. Bas son gamı korur ve Waiting for Host gösterir. Aynı gamla açınca takip geri gelir. | Bekliyor | Bekliyor |
+| Üçüncü cihazda Host’u açın. Bas yeni Host’u izler. Eski Host’ta gam değiştirince bas etkilenmez. | Bekliyor | Bekliyor |
+| Aktif Host’u çoğaltın. İlk cihaz Host kalır, kopyanın Host’u kapalıdır. Kaydedip kapatın ve yeniden açın. Tek Host, takip ve gam korunur. | Bekliyor | Bekliyor |
+| Post FX kayıtları ve kullanıcı değerlendirmesi | Bekliyor | Bekliyor |
+
+## Önceki sürümün Live kabulü · #22
 
 Güncel sözleşme: [üretim paylaşımı](docs/production-sharing.md), [otomatik kimlik çözümü](docs/specs/automatic-identity-resolution.md) ve [ADR 0008](docs/adr/0008-automatic-identity-conflict-resolution.md). Manuel kimlik seçimi yoktur; ADR 0008 eski manuel seçim koşullarını değiştirir. Otomatik testler veya eski sürümün kabulü bu revizyonun native Live kanıtı değildir.
 
@@ -23,7 +44,7 @@ Güncel sözleşme: [üretim paylaşımı](docs/production-sharing.md), [otomati
 
 Ana beş adım, ek üç kontrol ve son kalanlar listesindeki 1–3 kullanıcı tarafından Passed bildirildi. Son listedeki 4–6 ve eski v2/v3 geçişi kullanıcı tarafından kabul kapsamından çıkarıldı. Ham MIDI kaydı veya eski çakışmalı Set yükleme sırası gözlendiği iddia edilmez.
 
-## Önceki güvenlik koşulları
+### Önceki güvenlik koşulları
 
 Sonuçlar kullanıcı raporudur. Metadata alanlarında bildirilmeyen bilgiler boş/belirsiz kalır; kapsamdan çıkarılan koşullar Passed olarak sayılmaz.
 
