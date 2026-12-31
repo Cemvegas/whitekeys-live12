@@ -1,5 +1,5 @@
 const assert=require('assert');
-const {make,run,menuItems,last,record,reset,devices,remove,reorder}=require('./sharing-test-fixture.cjs');
+const {make,run,menuItems,last,record,reset,devices,remove,reorder,nativeGraph}=require('./sharing-test-fixture.cjs');
 reset();const original=make(1600,record('automatic-host',0,2)),follower=make(1601,record('automatic-follow',0));original.transport.init();follower.transport.init();run();original.state.hostselect(1);run();follower.state.sourceselect(2);run();const copy=make(1602,Array.from(original.state.getvalueof()));copy.transport.init();run(15);
 assert.equal(original.state.getvalueof()[1],'automatic-host');assert.equal(original.state.getvalueof()[4],1);assert.notEqual(copy.state.getvalueof()[1],'automatic-host');assert.equal(copy.state.getvalueof()[4],0);assert.match(last(follower.ui,'source_status'),/Following/);assert.equal(menuItems(original).length,0);assert.deepEqual(follower.note(),[144,62,90,128,62,23]);
 console.log('Live Host duplication automatically preserves incumbent and reconnects without a chooser passed');
@@ -74,3 +74,48 @@ reset();const reopenedFollow=make(2501,followerBlob),reopenedHost=make(2500,host
 assert.deepEqual(Array.from(reopenedHost.state.getvalueof()),hostBlob);assert.deepEqual(Array.from(reopenedFollow.state.getvalueof()),followerBlob);
 assert.match(last(reopenedFollow.ui,'source_status'),/Following/);assert.deepEqual(reopenedFollow.note(),[144,67,90,128,67,23]);
 console.log('Save-notified custom scale/Black Keys/source survive invalid restore and reopen passed');
+
+// #28: reopen from the last pattr notification before the Host is available.
+{
+ function tracks(){
+  reset();
+  nativeGraph().container(11,'Bass',1,'tracks');
+  nativeGraph().container(12,'Third',1,'tracks');
+ }
+ function poll(rounds=5){
+  for(let i=0;i<rounds;i++)for(const d of devices)d.transport.pollOnce();
+ }
+ function reopenAlone(blob,root,expectedNote){
+  tracks();
+  const bass=make(2701,blob,{parent:11});
+  bass.transport.init();poll(30);
+  assert.equal(last(bass.ui,'source_status'),'Waiting for Host');
+  assert.deepEqual(bass.note(),expectedNote);
+  assert.deepEqual(blob,[4,'bass','set-A','WhiteKeys',0,'set-A','third','Third',root,2741,'Major',1]);
+  assert.equal(last(bass.ui,'black_menu'),1);
+  return bass;
+ }
+ tracks();
+ make(2600,record('piano',1,9));
+ const bass=make(2601,record('bass',0),{parent:11});
+ const third=make(2602,record('third',0,2),{parent:12});
+ for(const d of devices)d.transport.init();
+ poll();bass.state.blackselect(1);bass.state.sourceselect(2);poll();
+ assert.equal(last(bass.ui,'source_status'),'Following Piano');
+ assert.deepEqual(bass.note(),[144,69,90,128,69,23]);
+ third.state.hostselect(1);poll();
+ assert.equal(last(bass.ui,'source_status'),'Following Third');
+ assert.deepEqual(bass.note(),[144,62,90,128,62,23]);
+
+ const thirdBlob=third.saved();
+ const waiting=reopenAlone(bass.saved(),2,[144,62,90,128,62,23]);
+ const lateHost=make(2702,thirdBlob,{parent:12});
+ lateHost.transport.init();poll();
+ assert.equal(last(waiting.ui,'source_status'),'Following Third');
+ assert.deepEqual(waiting.note(),[144,62,90,128,62,23]);
+ lateHost.state.rootselect(4);
+ const latest=waiting.saved();
+ assert.deepEqual(waiting.note(),[144,64,90,128,64,23]);
+ reopenAlone(latest,4,[144,64,90,128,64,23]);
+}
+console.log('Follower reopens alone with the last Sounding Scale after handoff and subsequent Host edits');
