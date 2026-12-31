@@ -57,7 +57,11 @@ function make(runtime,record,options={}){graph.enroll(runtime,options);const ui=
  // The initial blob is the previously saved input; this does not model Max disk storage.
  const d={state,transport,ui,out,bytes,midi,saved(){return persisted.slice();},note(){bytes.length=0;midi.note(144,60,90);midi.note(128,60,23);return bytes.slice()}};devices.push(d);return d;
 }
+// Direct ticks force discovery. Scheduled polls run the adapter's Max Task callback.
 function run(n=5){for(let i=0;i<n;i++)for(const d of devices)d.transport.tick()}
+function pollScheduled(rounds=5){
+ for(let i=0;i<rounds;i++)for(const d of devices)d.transport.pollOnce();
+}
 function menuItems(d){let a=[];for(const m of d.ui.conflict_menu||[]){if(m[0]==='clear')a=[];if(m[0]==='append')a.push(m[1]);}return a.slice(1)}
 function last(ui,name){return (ui[name]||[]).filter(a=>a[0]==='set').at(-1)?.[1]}
 const record=(id,host,root=0)=>[4,id,'set-A','Local',host,'','','',root,2741,'Major',0];
@@ -88,7 +92,6 @@ function setupLargeSet(deviceCount=8){
   }
  }
  for(const d of devices)d.transport.init();
- function poll(n){for(let i=0;i<n;i++)for(const d of devices)d.transport.pollOnce();}
- return {devices,counters,poll};
+ return {devices,counters,poll:pollScheduled};
 }
-module.exports={setupLargeSet,createNativeGraph,nativeGraph:()=>graph,reorder,make,run,menuItems,last,record,reset,devices,remove(runtime){graph.remove(Number(runtime));const index=devices.findIndex(d=>String(d.transport.runtime)===String(runtime));if(index>=0)devices.splice(index,1);}};
+module.exports={setupLargeSet,createNativeGraph,nativeGraph:()=>graph,reorder,make,run,pollScheduled,menuItems,last,record,reset,devices,remove(runtime){graph.remove(Number(runtime));const index=devices.findIndex(d=>String(d.transport.runtime)===String(runtime));if(index>=0)devices.splice(index,1);}};
