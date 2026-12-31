@@ -15,3 +15,26 @@ Kullanıcı, WhiteKeys EA görüşmesinde “a ile devam edelim” diyerek **gam
 [`Cemvegas/whitekeys-live12@cd56cb5`](https://github.com/Cemvegas/whitekeys-live12/commit/cd56cb5) sürümünde [paylaşım zamanlayıcısı](https://github.com/Cemvegas/whitekeys-live12/blob/cd56cb5/whitekeys-sharing.js#L60-L69) 100 ms aralıkla çalışacak şekilde ayarlanmıştı. [MIDI kodu](https://github.com/Cemvegas/whitekeys-live12/blob/cd56cb5/whitekeys-midi.js#L35-L55) tuşa basıldığında çıkan notayı kanal ve giriş notasıyla birlikte kaydediyordu.
 
 2026-12-31 tarihli [geliştirme raporundaki](../research/whitekeys-gelistirme.md) simülasyonda Follower, Host’tan önce çalıştırıldığında yeni gamı bir sonraki turda aldı. Deney gerçek Live gecikmesini ölçmedi.
+
+<a id="ilk-asama"></a>
+
+## 2026-12-31 · Onaylanan işler ve simülasyon sonuçları
+
+Kullanıcı, yol haritasının ilk aşaması için [#24 gereksinimlerini](https://github.com/Cemvegas/whitekeys-live12/issues/24) ve dört işi onayladı.
+
+1. [#25](https://github.com/Cemvegas/whitekeys-live12/issues/25) Değişmeyen gam mesajlarını durdur, yeniden bağlantıyı koru.
+2. [#26](https://github.com/Cemvegas/whitekeys-live12/issues/26) İlk yeni notada güncel gamı zamanlayıcı beklemeden çal.
+3. [#27](https://github.com/Cemvegas/whitekeys-live12/issues/27) Otomatik keşfi koruyarak Set taramalarını ve LiveAPI okumalarını azalt.
+4. [#28](https://github.com/Cemvegas/whitekeys-live12/issues/28) Tek bağımsız AMXD’yi doğrula, kod incelemesini ve Live 13 kullanıcı kabulünü tamamla.
+
+[`Cemvegas/whitekeys-live12@c564dc6`](https://github.com/Cemvegas/whitekeys-live12/commit/c564dc6) için [sabit Set simülasyonu](../../test-sharing-performance.cjs) 32 normal kanalın her birinde parametresiz ve Rack içermeyen dört ek cihaz kullandı. Bir Host ve yedi Follower ayrı kanallardaydı. 40 hazırlık turundan sonra cihaz başına 20 tur ölçüldü.
+
+| Sekiz cihazın toplamı | `cd56cb5` | `c564dc6` |
+|---|---:|---:|
+| Modellere ulaşan değişmemiş `sharingsnapshot` | 160 | 0 |
+| Tam Set taraması (`tracks`) | 8 | 1 |
+| LiveAPI `get` çağrısı | 2.488 | 339 |
+
+[Geçiş simülasyonunda](../../test-sharing-adapter.cjs) Sol majörden La majöre geçiş sonrası ilk MIDI 60, Host ve Follower’da 69 verdi. Zamanlayıcı çalışmadan, önce Follower çalıştığında ve önce Host çalıştığında sonuç aynıydı. Tutulan 67 özgün MIDI kanalında kapandı.
+
+Bu deneyler gerçek Live gecikmesini veya takılmayı ölçmedi. [Live 13 karşılaştırması ve kullanıcı kararı](../../HOST-SONUC-FORMU.md) bekliyor.

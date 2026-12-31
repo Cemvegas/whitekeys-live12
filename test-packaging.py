@@ -2,7 +2,10 @@
 import importlib.util
 import json
 from pathlib import Path
+import shutil
 import struct
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -23,6 +26,28 @@ def chunks(data):
 
 
 class PublicationTests(unittest.TestCase):
+    def test_packager_rejects_broken_host_scale_notifications(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name in packaging.REQUIRED:
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(packaging.ROOT / name, root / name)
+            source = root / 'WhiteKeys Live 12.maxpat'
+            original = source.read_text()
+            for failure in ('wrong receiver', 'missing connection'):
+                with self.subTest(failure=failure):
+                    device = json.loads(original)
+                    p = device['patcher']
+                    if failure == 'wrong receiver':
+                        receiver = next(b['box'] for b in p['boxes'] if b['box'].get('text') == 'receive whitekeys_scale_v1')
+                        receiver['text'] = 'receive unrelated'
+                    else:
+                        p['lines'] = [line for line in p['lines'] if line['patchline']['source'][0] != 'scalepush']
+                    source.write_text(json.dumps(device))
+                    subprocess.run([sys.executable, 'build-amxd.py'], cwd=root, check=True, capture_output=True)
+                    with patch.object(packaging, 'ROOT', root), self.assertRaisesRegex(ValueError, 'Host scale'):
+                        packaging.integrity()
+
     def test_standalone_contains_the_patch_and_each_production_script(self):
         source = packaging.ROOT
         editable = json.loads((source / 'WhiteKeys Live 12.maxpat').read_bytes())

@@ -56,6 +56,14 @@ def integrity():
     if scripts != JS:
         raise ValueError('Patch JS references differ from dependencies')
     routes = {(tuple(l['patchline']['source']), tuple(l['patchline']['destination'])) for l in p['lines']}
+    notification = {'scalechange': 'receive whitekeys_scale_v1', 'scalepush': 'prepend sharingupdate',
+                    'sharing': 'js whitekeys-sharing.js'}
+    for name, text in notification.items():
+        box = boxes.get(name, {})
+        if box.get('maxclass') != 'newobj' or box.get('text') != text:
+            raise ValueError('Invalid Host scale notification object: ' + name)
+    if not {(('scalechange', 0), ('scalepush', 0)), (('scalepush', 0), ('sharing', 0))} <= routes:
+        raise ValueError('Missing Host scale notification route')
     needed = {(('in', 0), ('midi', 0)), (('midi', 0), ('out', 0)),
               (('this', 0), ('defer', 0)), (('defer', 0), ('init', 0)),
               (('init', 0), ('api', 0)), (('init', 0), ('model', 0)),
@@ -157,7 +165,7 @@ def package(output):
         raise ValueError('ZIP inside the project must use current/, .current-staging/ or outputs/')
     # Bundle committed production files; preserve unrelated in-progress diagnostics.
     data = {name: subprocess.check_output(['git', '-C', str(ROOT), 'show', 'HEAD:' + name]) for name in sorted(REQUIRED)}
-    manifest = {'status': 'DEVELOPMENT — user-approved scoped Live acceptance passed issue #22; waived native checks recorded in HOST-SONUC-FORMU.md',
+    manifest = {'status': 'DEVELOPMENT — Live 13 user acceptance pending (#28). See HOST-SONUC-FORMU.md for earlier #22 results and exclusions.',
                 'source_commit': commit, 'package_version': 'development-' + commit[:12],
                 'files': {name: {'bytes': len(content), 'sha256': hashlib.sha256(content).hexdigest()} for name, content in data.items()}}
     data['MANIFEST.json'] = (json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2) + '\n').encode()
