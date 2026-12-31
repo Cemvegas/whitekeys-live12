@@ -17,7 +17,25 @@ function send(){
     model().message.apply(model(),a);if(cacheable)lastMessages[command]=signature;
 }
 
-function sharingstate(json){var s;try{s=JSON.parse(String(json));}catch(e){return;}record=s.record;validRecord=s.valid===1?1:0;if(!validRecord)lastMessages={};}
+var sourceSession='',sourceRevision=-1;
+function deliverSnapshot(s,selected){
+    // A Follower can reselect the same Host after playing a different scale in Local.
+    // Only the model knows which revision it has actually accepted for this selection.
+    if(!validRecord||record[3]!=='WhiteKeys'||record[5]!==s.set||record[6]!==selected.record[1])return;
+    if(!sourceSession||sourceSession!==selected.epoch||sourceRevision>=selected.revision)return;
+    send('sharingsnapshot',JSON.stringify({set:s.set,id:selected.record[1],session:selected.epoch,revision:selected.revision,root:selected.record[8],mask:selected.record[9],name:selected.record[10]}));
+}
+function sharingstate(json){
+    var s,previous=validRecord&&record;
+    try{s=JSON.parse(String(json));}catch(e){return;}
+    record=s.record;validRecord=s.valid===1?1:0;
+    if(!validRecord)lastMessages={};
+    sourceSession=s.sourceSession||'';sourceRevision=s.sourceRevision;
+    // Model feedback also covers role, identity, status and received snapshots.
+    // Only an already enabled Host changing its Sounding Scale can publish.
+    if(previous&&previous[4]===1&&validRecord&&record[4]===1&&
+       (previous[8]!==record[8]||previous[9]!==record[9]||previous[10]!==record[10]))publishScale();
+}
 function nativeanchor(){var a=arrayfromargs(arguments);if(a[0]!=='id'||!runtime)return;anchor=Number(a[1])||0;
     foreign=!!record&&record[2]!=='unresolved'&&anchor!==master;
     nativeReady=!foreign;if(nativeReady)this.patcher.getnamed('song_anchor').message('id',master);
@@ -91,7 +109,7 @@ function applyRole(s){
         var target=s.entries[s.role.runtime];
         if(!target||target.session!==s.role.session||(s.role.runtime===runtime&&record[3]==='WhiteKeys'))s.role={runtime:'',session:''};
         var enabled=s.role.runtime===runtime&&s.role.session===session?1:0;
-        if(enabled&&roleGeneration!==s.role.generation){roleGeneration=s.role.generation;transportEpoch=uid();revision=0;snapshotKey='';s.entries[runtime].epoch=transportEpoch;s.entries[runtime].revision=revision;}
+        if(enabled&&roleGeneration!==s.role.generation){roleGeneration=s.role.generation;transportEpoch=uid();revision=0;s.entries[runtime].epoch=transportEpoch;s.entries[runtime].revision=revision;}
         if(record[4]!==enabled){send('sharingrole',enabled,0);s.entries[runtime].record=record;}
     }
 }
@@ -153,11 +171,59 @@ function advanceIdentity(table,s){
         }
         var a=tx.assignments[runtime];if(record[1]!==a.id||record[4]!==a.host){send('sharingidentity',a.id,a.host);s.entries[runtime].record=record;write(table);}
         var applied=true;for(r in tx.assignments)if(s.entries[r].record[1]!==tx.assignments[r].id||s.entries[r].record[4]!==tx.assignments[r].host)applied=false;
-        if(applied){tx.committed=1;if(lastResolution!==t){lastResolution=t;transportEpoch=uid();revision=0;snapshotKey='';s.entries[runtime].epoch=transportEpoch;s.entries[runtime].revision=revision;}write(table);send('sharingblocked',0);s.entries[runtime].record=record;write(table);}
+        if(applied){tx.committed=1;if(lastResolution!==t){lastResolution=t;transportEpoch=uid();revision=0;s.entries[runtime].epoch=transportEpoch;s.entries[runtime].revision=revision;}write(table);send('sharingblocked',0);s.entries[runtime].record=record;write(table);}
         var cleared=applied;for(r in tx.assignments)if(s.entries[r].record[12]===1)cleared=false;
         if(cleared){delete s.transactions[t];write(table);}
     }
     return own;
+}
+
+function hosts(s){
+    var result=[];
+    for(var r in s.entries){
+        var e=s.entries[r],v=e.record;
+        if(!e.excluded&&e.valid&&v[4]===1&&v[3]!=='WhiteKeys'&&v[12]!==1&&group(s.entries,v[1]).length===1)result.push(e);
+    }
+    return result;
+}
+function registered(s,members){
+    if(members.indexOf(runtime)<0)return false;
+    for(var i=0;i<members.length;i++)if(!s.entries[members[i]])return false;
+    return true;
+}
+// Revalidate only existing connections. Discovery, role changes and identity
+// assignment stay on their own path and never run from a scale notification.
+function connectedHost(s){
+    var own=s&&s.entries[runtime];
+    if(!nativeReady||!validRecord||!own||own.excluded||!own.valid||own.session!==session||
+       own.record[1]!==record[1]||s.set!==record[2]||own.record[12]===1||record[12]===1||
+       identityTransaction(s,runtime)||group(s.entries,record[1]).length!==1||
+       !s.discovery||!registered(s,s.discovery.topology))return null;
+    var candidates=hosts(s),host=candidates[0];
+    if(candidates.length!==1||identityTransaction(s,host.runtime))return null;
+    if(s.role&&(s.role.runtime!==host.runtime||s.role.session!==host.session))return null;
+    return host;
+}
+function publishScale(){
+    var table=read(),host=connectedHost(table[scope]);
+    if(!host||host.runtime!==runtime||host.epoch!==transportEpoch||!updateRevision())return;
+    host.record=record;host.revision=revision;
+    // Commit before Max can invoke receivers. Never write this table afterwards.
+    write(table);
+    messnamed('whitekeys_scale_v1','changed',scope,transportEpoch);
+}
+function sharingupdate(event,sourceScope,epoch){
+    if(event!=='changed'||sourceScope!==scope||!sourceSession||sourceSession!==epoch)return;
+    // A delayed notification can only fetch the current authorized publication.
+    var s=read()[scope],host=connectedHost(s);
+    if(host&&host.epoch===epoch)deliverSnapshot(s,host);
+}
+// A new Host epoch already distinguishes reactivation and handoff.
+// Within that epoch only changes to the Sounding Scale need a revision.
+function updateRevision(){
+    var key=record[8]+'|'+record[9]+'|'+record[10];
+    if(key===snapshotKey)return false;
+    snapshotKey=key;revision++;return true;
 }
 
 // One scheduled native walk serves all adapters in this Set. Each keeps its
@@ -207,18 +273,15 @@ function tick(scheduled){
         // Registration barrier: every native enrolled device must be registered.
         // Identity allocation separately requires valid collision members.
         // A missing peer is pending, never proof that this device owns a copied UID.
-        var key=record[8]+'|'+record[9]+'|'+record[10]+'|'+record[4]+'|'+record[3];if(key!==snapshotKey){snapshotKey=key;revision++;}
+        updateRevision();
         s.entries[runtime]={runtime:runtime,session:session,record:record,valid:validRecord,label:label,revision:revision,epoch:transportEpoch};
         for(var r in s.entries)if(topology.indexOf(r)<0)delete s.entries[r];
-        var ready=topology.indexOf(runtime)>=0;
-        for(var i=0;i<topology.length;i++)if(!s.entries[topology[i]])ready=false;
+        var ready=registered(s,topology);
         write(table);
         if(!ready){send('sharingdirectory','[]');return;}
         applyRole(s);write(table);
         var own=advanceIdentity(table,s);if(!own)return;
-        var peers=[],selected=null,hosts=[];
-        for(r in s.entries){var candidate=s.entries[r];if(!candidate.excluded&&candidate.valid&&candidate.record[4]===1&&candidate.record[3]!=='WhiteKeys'&&candidate.record[12]!==1&&group(s.entries,candidate.record[1]).length===1)hosts.push(candidate);}
-        var roleConflict=hosts.length>1;
+        var peers=[],selected=null,roleConflict=hosts(s).length>1;
         for(r in s.entries){var entry=s.entries[r];if(entry.excluded)continue;var v=entry.record,g=group(s.entries,v[1]),blocked=v[12]===1||g.length>1||!entry.valid;
             if(identityTransaction(s,r))blocked=true;
             var activeHost=!roleConflict&&v[4]===1&&!blocked;
@@ -229,7 +292,7 @@ function tick(scheduled){
         send('sharingdirectory',JSON.stringify(peers));
         if(roleConflict)send('sharingstatus','Host conflict');
         var sourceGroup=record[6]?group(s.entries,record[6]):[];if(sourceGroup.length>1||sourceGroup.some(function(e){return e.record[12]===1;}))send('sharingstatus','Identity conflict');
-        if(selected)send('sharingsnapshot',JSON.stringify({set:s.set,id:selected.record[1],session:selected.epoch,revision:selected.revision,root:selected.record[8],mask:selected.record[9],name:selected.record[10]}));
+        if(selected)deliverSnapshot(s,selected);
 
         automaticIdentity(s);
     }catch(e){

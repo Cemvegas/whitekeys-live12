@@ -1,6 +1,7 @@
 // Live boundary substitute exercises production scripts, not actual Live persistence.
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
-const marker=JSON.parse(fs.readFileSync('WhiteKeys Live 12.maxpat','utf8')).patcher.boxes.find(b=>b.box.id==='enrollment').box;
+const patch=JSON.parse(fs.readFileSync('WhiteKeys Live 12.maxpat','utf8')).patcher;
+const marker=patch.boxes.find(b=>b.box.id==='enrollment').box;
 const markerAutomatable=marker.parameter_enable===1&&marker.saved_attribute_attributes.valueof.parameter_invisible===0;
 // Only the native properties used by production discovery are simulated.
 // Observed names are literals; patch metadata decides whether enrollment is exposed.
@@ -29,6 +30,20 @@ function createNativeGraph(){
  return {nodes,container,rack,enroll,enrollment,remove,liveAPI};
 }
 let graph=createNativeGraph(),data='',counter=0;const devices=[];
+// Simulate Max's named receive and its wired prepend, including sender loopback.
+// Delivery here is synchronous and does not measure inter-device latency in Live.
+function messnamed(name,...message){
+ const receiver=patch.boxes.find(b=>b.box.text==='receive '+name)?.box;
+ if(!receiver)return;
+ function target(id){
+  const cord=patch.lines.find(({patchline:l})=>l.source[0]===id&&l.source[1]===0&&l.destination[1]===0);
+  return patch.boxes.find(b=>b.box.id===cord?.patchline.destination[0])?.box;
+ }
+ const prepend=target(receiver.id);
+ if(!prepend?.text.startsWith('prepend ')||target(prepend.id)?.text!=='js whitekeys-sharing.js')return;
+ const command=prepend.text.slice('prepend '.length);
+ for(const d of devices)d.transport[command](...message);
+}
 function make(runtime,record,options={}){graph.enroll(runtime,options);const ui={},out=[],bytes=[];let transport,persisted=Array.from(record);
  const midi={arrayfromargs:a=>Array.from(a),outlet:(p,...a)=>{if(p===0)bytes.push(...a)},Task:function(){this.schedule=()=>{};this.cancel=()=>{}}};vm.createContext(midi);vm.runInContext(fs.readFileSync('whitekeys-midi.js','utf8'),midi);
  const state={arrayfromargs:a=>Array.from(a),notifyclients:()=>{persisted=Array.from(state.getvalueof());},patcher:{getnamed:n=>({message:(...a)=>{(ui[n]||(ui[n]=[])).push(a)}})},outlet:(p,...a)=>{if(Array.isArray(a[0]))a=a[0];if(p===0)midi[a[0]](...a.slice(1));if(p===2){out.push(a);if(transport)transport[a[0]](...a.slice(1));}}};vm.createContext(state);vm.runInContext(fs.readFileSync('whitekeys-state.js','utf8'),state);state.setvalueof(...record);
@@ -36,6 +51,7 @@ function make(runtime,record,options={}){graph.enroll(runtime,options);const ui=
  const model={message(cmd,...a){options.onMessage?.(cmd,...a);state[cmd](...a);}};
  const anchor={message:(cmd,id)=>{if(cmd==='getid'&&!options.deferAnchor)transport.nativeanchor('id',options.anchor??99)}};
  transport={Global:function(){Object.defineProperty(this,'data',{get:()=>data,set:x=>data=x})},Date:class extends Date {getTime(){return 1000+counter++}},arrayfromargs:a=>Array.from(a),post:()=>{},outlet:()=>{},Task:function(callback){transport.pollOnce=callback;this.cancel=()=>{};this.schedule=()=>{};this.repeat=()=>{}},LiveAPI,patcher:{getnamed:n=>n==='song_anchor'?anchor:model}};
+ transport.messnamed=options.deliverNamed?(...a)=>options.deliverNamed(()=>messnamed(...a)):messnamed;
  vm.createContext(transport);vm.runInContext(fs.readFileSync('whitekeys-sharing.js','utf8'),transport);transport.sharingstate(JSON.stringify({record:Array.from(state.getvalueof()),valid:1}));
 // Simulate the existing pattr @bindto model client: capture only on notification.
  // The initial blob is the previously saved input; this does not model Max disk storage.
