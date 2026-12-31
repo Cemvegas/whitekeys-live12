@@ -69,6 +69,11 @@ function scanContainer(container,found){
         if(Number(d.get('can_have_chains')[0])){var chains=ids(d.get('chains'));for(j=0;j<chains.length;j++)scanContainer(api(chains[j]),found);}
     }
 }
+function currentSong(){
+    var song=pathApi('live_set'),volume=pathApi('live_set master_track mixer_device volume');
+    if(String(song.id)+':'+String(volume.id)!==scope)throw new Error('Set changed');
+    return song;
+}
 function census(song){var found=[],tracks=ids(song.get('tracks')).concat(ids(song.get('return_tracks')));for(var i=0;i<tracks.length;i++)scanContainer(api(tracks[i]),found);scanContainer(pathApi('live_set master_track'),found);return found;}
 function location(d){
     var names=[d.get('name').join(' ')],parent=ids(d.get('canonical_parent')),seen={},hops=0;
@@ -95,7 +100,9 @@ function sharinghost(actionSession,sequence,enabled){
     var table=read(),s=table[scope];if(!s||!nativeReady||foreign||actionSession!==session||!validRecord||!record)return;
     var own=group(s.entries,record[1]),source=record[6]?group(s.entries,record[6]):[];
     if(own.length!==1||record[12]===1||source.length>1||source.some(function(e){return e.record[12]===1;}))return;
-    var live=census(pathApi('live_set'));for(var i=0;i<live.length;i++)if(!s.entries[live[i]])return;
+    var live;
+    try{live=census(currentSong());}catch(e){live=null;}
+    if(!live||!registered(s,live)){delete s.discovery;write(table);return;}
     s.actions=s.actions||{};if(Number(sequence)<= (s.actions[session]||0))return;s.actions[session]=Number(sequence);
     if(Number(enabled)===1)s.role={runtime:runtime,session:session,generation:uid()};
     else if(s.role&&s.role.runtime===runtime&&s.role.session===session)s.role={runtime:'',session:''};
@@ -138,7 +145,8 @@ function resolveIdentity(sig,keeper){
     var table=read(),s=table[scope];if(!s||!nativeReady)return;
     var entry=s.entries[String(keeper)];if(!entry)return;
     var g=group(s.entries,entry.record[1]);if(!g.length||(g.length===1&&g[0].record[12]!==1)||String(sig)!==scope+'#'+signature(g))return;
-    var live=census(pathApi('live_set'));if(live.join('|')!==topology.join('|'))return;
+    var live=census(currentSong());
+    if(live.join('|')!==topology.join('|')){delete s.discovery;write(table);return;}
     var k,i;for(i=0;i<g.length;i++)if(identityTransaction(s,g[i].runtime))return;
     var tx={assignments:{},sessions:{},original:{},topology:live.join('|')};var allocated={};for(k in s.entries)allocated[s.entries[k].record[1]]=1;
     for(i=0;i<g.length;i++){if(g[i].record[12]!==1)return;var id=g[i].record[1];if(g[i].runtime!==String(keeper)){do{id=uid();}while(allocated[id]);allocated[id]=1;}tx.assignments[g[i].runtime]={id:id,host:g[i].runtime===String(keeper)?g[i].record[4]:0};tx.sessions[g[i].runtime]=g[i].session;tx.original[g[i].runtime]={id:g[i].record[1],host:g[i].record[4]};}
@@ -245,8 +253,7 @@ function tick(scheduled){
         var newer=shared&&shared.generation!==seenCensus;
         if(scan||newer||--discoveryCountdown<=0){
             nativeSeen={};
-            var song=pathApi('live_set'),volume=pathApi('live_set master_track mixer_device volume');
-            if(String(song.id)+':'+String(volume.id)!==scope)throw new Error('Set changed');
+            var song=currentSong();
             label=location(api(runtime));
             if(scan||!newer){
                 topology=census(song);

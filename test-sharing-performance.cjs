@@ -195,3 +195,31 @@ console.log('Fresh native handles on device reinitialization passed');
  assert.match(last(follower.ui,'source_status'),/Following/);
  assert.deepEqual(follower.note(),[144,69,90,128,69,23]);
 }
+
+// A new native device can be visible to an explicit Host action before its
+// adapter has registered. The rejected action must not leave stale membership.
+{
+ const {nativeGraph,last}=require('./sharing-test-fixture.cjs');
+ const {devices:[host,follower,next],poll}=setupLargeSet(3);
+ poll(40);
+ const native=nativeGraph();
+ native.enroll(840,{parent:103});
+ next.state.hostselect(1);
+ host.state.rootselect(9);
+ assert.deepEqual(follower.note(),[144,67,90,128,67,23],'Hold publication while the native registration is pending');
+ native.remove(840);
+ poll(20);
+ assert.deepEqual(follower.note(),[144,69,90,128,69,23]);
+ next.state.rootselect(2);next.state.hostselect(1);
+ poll(3);
+ assert.deepEqual(follower.note(),[144,62,90,128,62,23]);
+ native.container(30,'Return A',1,'return_tracks');
+ native.rack(40,30);native.container(41,'Chain',40,'chains');
+ native.rack(42,41);native.container(43,'Inner chain',42,'chains');
+ for(const [parent,label] of [[43,'Return A'],[20,'Master']]){
+  native.remove(502);native.enroll(502,{parent});
+  poll(20);
+  assert.equal(last(follower.ui,'source_status'),'Following '+label);
+  assert.deepEqual(follower.note(),[144,62,90,128,62,23]);
+ }
+}
