@@ -25,11 +25,11 @@ Cihazın Live’ın Current Scale bilgisini otomatik aldığı Scale Source seç
 _Avoid_: Global Sync
 
 **Audition**:
-A temporary sounding of a note to hear it without changing scale membership. On the Scale Keyboard, it is requested with Option-click.
+Gamı değiştirmeden bir notayı kısa süreli dinleme. Play’de tıklamak eşlenen çıkışı, Edit’te Option ile tıklamak tuşun kendi notasını dinletir.
 _Avoid_: Edit Note
 
 **Scale Keyboard**:
-A one-octave piano view showing a scale's included notes and root, with temporary highlights for played output notes. Its note keys can be used to edit scale membership.
+Tek oktavlık piyano. Başlangıç görünümü Play, son basılan fiziksel beyaz tuşun oktavındaki girişleri ve çıkışlarını gösterir. Play’de basılan tuş, Edit’te çıkan nota vurgulanır. Edit’te Root ve gamın notaları görünür. Üyelik yalnızca Local’da değiştirilebilir.
 _Avoid_: Root Selector
 
 **Black Keys Behavior**:

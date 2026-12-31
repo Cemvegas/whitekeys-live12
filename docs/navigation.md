@@ -13,7 +13,7 @@
 | Scale editing, source selection and saved state | [whitekeys-state.js](../whitekeys-state.js) | `node test-state.cjs`, `python3 test-persistence.py` |
 | Native Host discovery, transport and automatic identity | [whitekeys-sharing.js](../whitekeys-sharing.js) | `node test-sharing-adapter.cjs`, `node test-auto-identity.cjs`, `node test-sharing-performance.cjs` |
 | Live scale observation | [whitekeys-api.js](../whitekeys-api.js) | `node test-midi.cjs` (LiveAPI boundary simulation); native behavior needs Live acceptance |
-| Keyboard drawing and input | [whitekeys-keyboard.js](../whitekeys-keyboard.js) | `node test-midi.cjs` (click/message and graphics simulation); native rendering needs Live acceptance |
+| Play and Edit, octave tracking and highlights | [Keyboard](../whitekeys-keyboard.js) and [MIDI mapping](../whitekeys-midi.js) | `node test-midi.cjs`, `node test-ui.cjs` and [Live 13 Piano A acceptance](../KURULUM-VE-TEST.md#piano-a) |
 | Model-to-MIDI sharing | [whitekeys-state.js](../whitekeys-state.js) | `node test-sharing.cjs` |
 | Native panel controls and MIDI output | [Panel routing](../WhiteKeys%20Live%2012.maxpat) → [state](../whitekeys-state.js) → [MIDI](../whitekeys-midi.js) | `node test-ui.cjs` (simulated control changes) |
 | Standalone packaging and embedded scripts | [Packager](../package-development.py) and [build instructions](../PROJECT-LAYOUT.md#commands) | `python3 test-packaging.py` |

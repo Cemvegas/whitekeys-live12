@@ -11,6 +11,8 @@ Play scale degrees from the white keys of your MIDI keyboard. WhiteKeys is a Max
 
 **Single-file device.** Drag the frozen `WhiteKeys Live 12.amxd` from `outputs/standalone/` onto a MIDI track before an instrument. All five scripts are embedded. To build this file from a source checkout, run `python3 package-development.py --standalone`.
 
+To test **Piano A in Live 13**, use `outputs/live13-test/WhiteKeys Live 13 Piano A.amxd` alone in a separate test Set. [Piano A acceptance (#33)](KURULUM-VE-TEST.md#piano-a) and the [Host comparison (#28)](HOST-SONUC-FORMU.md) are both pending.
+
 ### Development ZIP
 
 **Development version.** The device package is publicly available from the separate [WhiteKeys downloads repository](https://github.com/Cemvegas/whitekeys-downloads). The source code and development history are available in this repository.
@@ -35,10 +37,13 @@ You do not need Node.js or Python to play the device. They are used only for dev
 
 ## Quick start: play and edit a scale
 
+These steps cover the **Scale Keyboard** in Piano A and current source builds. The older development ZIP linked above predates Play and Edit.
+
 1. Set **Scale Source** to **Local**.
 2. Choose **Root: D** and **Scale: Major**.
 3. Play the white keys starting at MIDI note 60 (middle C). C, D, E, F, G, A, B and the next C produce D, E, F♯, G, A, B, C♯ and the next D.
-4. Click a note on the on-screen **Scale Keyboard** to add or remove it. The next played note uses the new scale immediately. The Root always stays included.
+4. In **Play**, the default view, each white key shows its physical input above its output. Click to hear the output. Labels start at MIDI 60 and follow the last physical white key’s octave. The arrow marks the next Root.
+5. Select **Edit** to add or remove a note silently. The next played note uses the new scale immediately. The Root always stays included. Return to **Play** to hear the new mapping.
 
 White keys step through all the scale's degrees in order (**Continuous Degrees**). After the last degree, the next white key starts the next octave. A five-note scale repeats after five white keys; an eight-note scale repeats after eight.
 
@@ -79,8 +84,8 @@ Sharing is confined to the same Live Set. Matching device or track names in anot
 
 - **Black Keys — Pass:** physical black-key notes pass through unchanged.
 - **Black Keys — Ignore:** physical black-key notes are ignored. This does not prevent the device from producing black-key pitches from white-key input.
-- **Option-click:** briefly audition a note on the Scale Keyboard without changing scale membership.
-- **Panic:** clear this device's active notes and sustain state.
+- In **Edit**, Option-click to hear the key’s own pitch without changing the scale. This works with any source, even on black keys set to Ignore.
+- **Panic** clears this device’s active notes, sustain and highlights.
 
 Black Keys Behavior, Audition and Panic are local to each device. Held notes keep their original output pitch when a scale or source changes and release at that pitch. New mapped notes outside MIDI's 0–127 range are suppressed.
 
