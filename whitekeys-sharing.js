@@ -17,7 +17,12 @@ function send(){
     model().message.apply(model(),a);if(cacheable)lastMessages[command]=signature;
 }
 
+var sourceSession='',sourceRevision=-1;
 function deliverSnapshot(s,selected){
+    // A Follower can reselect the same Host after playing a different scale in Local.
+    // Only the model knows which revision it has actually accepted for this selection.
+    if(!validRecord||record[3]!=='WhiteKeys'||record[5]!==s.set||record[6]!==selected.record[1])return;
+    if(!sourceSession||sourceSession!==selected.epoch||sourceRevision>=selected.revision)return;
     send('sharingsnapshot',JSON.stringify({set:s.set,id:selected.record[1],session:selected.epoch,revision:selected.revision,root:selected.record[8],mask:selected.record[9],name:selected.record[10]}));
 }
 function sharingstate(json){
@@ -25,6 +30,7 @@ function sharingstate(json){
     try{s=JSON.parse(String(json));}catch(e){return;}
     record=s.record;validRecord=s.valid===1?1:0;
     if(!validRecord)lastMessages={};
+    sourceSession=s.sourceSession||'';sourceRevision=s.sourceRevision;
     // Model feedback also covers role, identity, status and received snapshots.
     // Only an already enabled Host changing its Sounding Scale can publish.
     if(previous&&previous[4]===1&&validRecord&&record[4]===1&&
@@ -103,7 +109,7 @@ function applyRole(s){
         var target=s.entries[s.role.runtime];
         if(!target||target.session!==s.role.session||(s.role.runtime===runtime&&record[3]==='WhiteKeys'))s.role={runtime:'',session:''};
         var enabled=s.role.runtime===runtime&&s.role.session===session?1:0;
-        if(enabled&&roleGeneration!==s.role.generation){roleGeneration=s.role.generation;transportEpoch=uid();revision=0;snapshotKey='';s.entries[runtime].epoch=transportEpoch;s.entries[runtime].revision=revision;}
+        if(enabled&&roleGeneration!==s.role.generation){roleGeneration=s.role.generation;transportEpoch=uid();revision=0;s.entries[runtime].epoch=transportEpoch;s.entries[runtime].revision=revision;}
         if(record[4]!==enabled){send('sharingrole',enabled,0);s.entries[runtime].record=record;}
     }
 }
@@ -165,7 +171,7 @@ function advanceIdentity(table,s){
         }
         var a=tx.assignments[runtime];if(record[1]!==a.id||record[4]!==a.host){send('sharingidentity',a.id,a.host);s.entries[runtime].record=record;write(table);}
         var applied=true;for(r in tx.assignments)if(s.entries[r].record[1]!==tx.assignments[r].id||s.entries[r].record[4]!==tx.assignments[r].host)applied=false;
-        if(applied){tx.committed=1;if(lastResolution!==t){lastResolution=t;transportEpoch=uid();revision=0;snapshotKey='';s.entries[runtime].epoch=transportEpoch;s.entries[runtime].revision=revision;}write(table);send('sharingblocked',0);s.entries[runtime].record=record;write(table);}
+        if(applied){tx.committed=1;if(lastResolution!==t){lastResolution=t;transportEpoch=uid();revision=0;s.entries[runtime].epoch=transportEpoch;s.entries[runtime].revision=revision;}write(table);send('sharingblocked',0);s.entries[runtime].record=record;write(table);}
         var cleared=applied;for(r in tx.assignments)if(s.entries[r].record[12]===1)cleared=false;
         if(cleared){delete s.transactions[t];write(table);}
     }
@@ -207,11 +213,13 @@ function publishScale(){
     messnamed('whitekeys_scale_v1','changed',scope,transportEpoch);
 }
 function sharingupdate(event,sourceScope,epoch){
-    if(event!=='changed'||sourceScope!==scope||!record||record[3]!=='WhiteKeys')return;
+    if(event!=='changed'||sourceScope!==scope||!sourceSession||sourceSession!==epoch)return;
     // A delayed notification can only fetch the current authorized publication.
     var s=read()[scope],host=connectedHost(s);
-    if(host&&host.epoch===epoch&&host.record[1]===record[6])deliverSnapshot(s,host);
+    if(host&&host.epoch===epoch)deliverSnapshot(s,host);
 }
+// A new Host epoch already distinguishes reactivation and handoff.
+// Within that epoch only changes to the Sounding Scale need a revision.
 function updateRevision(){
     var key=record[8]+'|'+record[9]+'|'+record[10];
     if(key===snapshotKey)return false;
