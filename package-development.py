@@ -186,7 +186,9 @@ def package(output):
         raise ValueError('ZIP inside the project must use current/, .current-staging/ or outputs/')
     # Bundle committed production files; preserve unrelated in-progress diagnostics.
     data = {name: subprocess.check_output(['git', '-C', str(ROOT), 'show', 'HEAD:' + name]) for name in sorted(REQUIRED)}
-    manifest = {'status': 'DEVELOPMENT — Live 13 user acceptance pending (#28). See HOST-SONUC-FORMU.md for earlier #22 results and exclusions.',
+    manifest = {'status': ('DEVELOPMENT — Separate Live 13 user acceptance decisions pending for Host (#28) '
+                           'and Piano A (#33). See HOST-SONUC-FORMU.md for Host and earlier #22 results and '
+                           'exclusions, and KURULUM-VE-TEST.md for Piano A.'),
                 'source_commit': commit, 'package_version': 'development-' + commit[:12],
                 'files': {name: {'bytes': len(content), 'sha256': hashlib.sha256(content).hexdigest()} for name, content in data.items()}}
     data['MANIFEST.json'] = (json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2) + '\n').encode()

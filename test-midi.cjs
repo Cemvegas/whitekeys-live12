@@ -593,6 +593,26 @@ function editLights(d){
  eq(playLights(d),[]);eq(d.saved(),saved);eq(d.changes,changes);
 }
 
+// #33: save in Edit with a held upper E and both kinds of Audition sounding.
+{
+ const d=pentatonic(),before=d.saved();
+ d.midi.feed([147,76,88]);d.click(166,53);
+ eq(playLights(d),['E','F']);
+ d.select('edit');d.click(119,53,1);
+ eq(d.midi.take(),[147,84,88,144,86,96,144,64,96]);
+ eq(editLights(d),['C','D','E']);eq(d.midi.tasks.length,2);
+ const saved=d.saved();
+ eq(saved[0],4);eq(saved,before);
+ const fresh=instrument();
+ fresh.state.setvalueof(...saved);
+ eq(fresh.saved(),saved);eq([fresh.ui.play_view,fresh.ui.edit_view],[1,0]);
+ eq(fresh.ui.key_status,'Select a key');
+ eq(outputs(fresh),['D','F','G','A','C','D','F']);eq(playLights(fresh),[]);
+ fresh.select('edit');eq(editLights(fresh),[]);
+ eq(fresh.midi.tasks.length,0);
+ fresh.midi.feed([131,76,32]);eq(fresh.midi.take(),[]);
+}
+
 // C Minor: E and Eb share 63. Each timer releases only its own indication,
 // even if a remaining physical press prevents any raw MIDI note-off.
 {

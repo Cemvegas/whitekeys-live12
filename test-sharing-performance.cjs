@@ -4,7 +4,7 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
 const nativeHandles=[];
 let constructors=0,gets=0,parameterNameQueries=0,uiMessages=0,table='',scheduled;
-const {createNativeGraph,setupLargeSet}=require('./sharing-test-fixture.cjs');
+const {createNativeGraph,setupLargeSet,last}=require('./sharing-test-fixture.cjs');
 
 // Observe every adapter -> model delivery, even a snapshot the model would reject.
 for(const count of [8,4,2,1]){
@@ -17,6 +17,61 @@ for(const count of [8,4,2,1]){
  console.log(JSON.stringify({scenario:'32 tracks, 20 idle polls after 40 warm-up polls',devices:count,unchangedSnapshots:repeated}));
  assert.strictEqual(repeated,0,'An unchanged Host must not repeat the Sounding Scale to any model');
  assert.strictEqual(before,count-1,'First connection must deliver one snapshot to each Follower');
+}
+
+// #33: same 32 tracks and scheduled polls, with or without keyboard activity.
+{
+ function feed(d,...bytes){for(const byte of bytes)d.midi.msg_int(byte);}
+ function play(d,round){
+  const [input,pitch]=round%2?[76,83]:[64,71]; // E maps to B in G Major.
+  for(const edit of [0,1]){
+   d.keyboard.viewselect(edit);
+   if(!edit){
+    feed(d,145,input,90);
+    assert.match(last(d.ui,'key_status'),/^Key E → B/);
+    feed(d,145,61,82,129,61,20,129,input,23);
+   }
+   d.keyboard.onclick(119,53,1,0,0,0,edit,0); // Play E or Option-click E in Edit.
+   assert.strictEqual(d.timers.length,1);
+   const {delay,run}=d.timers.shift();
+   assert.strictEqual(delay,240);
+   run();
+  }
+  assert.deepStrictEqual(d.bytes.splice(0),[
+   145,pitch,90,145,61,82,129,61,20,129,pitch,23,
+   144,pitch,96,128,pitch,0,144,64,96,128,64,0
+  ]);
+ }
+ function measure(active){
+  const {devices,counters,poll}=setupLargeSet(8);
+  poll(40);
+  const before={...counters};
+  for(let round=0;round<20;round++){
+   if(active)for(const d of devices)play(d,round);
+   poll(1);
+  }
+  const delta=Object.fromEntries(Object.keys(before).map(k=>[k,counters[k]-before[k]]));
+  return {devices,counters,delta};
+ }
+ const idle=measure(false).delta;
+ const {devices:[host,...followers],counters,delta:active}=measure(true);
+ console.log(JSON.stringify({scenario:'32 tracks, Host + seven Followers, 40 warm-up and 20 measured polls',idle,active}));
+ assert.strictEqual(idle.scans,1);
+ assert.ok(idle.gets<=339,'Do not exceed the #28 LiveAPI read count');
+ assert.deepStrictEqual(active,idle);
+ assert.deepStrictEqual([active.snapshots,active.notifications,active.sharingstate,active.saves],[0,0,0,0]);
+
+ // A real change must still reach every Follower before another scheduled poll.
+ const before={...counters};
+ for(const d of followers)feed(d,147,60,88);
+ host.state.rootselect(9);
+ for(const d of followers){
+  feed(d,147,60,92,131,60,32,131,60,29);
+  assert.deepStrictEqual(d.bytes,[147,67,88,147,69,92,131,67,32,131,69,29]);
+ }
+ assert.strictEqual(counters.notifications-before.notifications,1);
+ assert.strictEqual(counters.snapshots-before.snapshots,7);
+ assert.ok(counters.sharingstate>before.sharingstate&&counters.saves>before.saves);
 }
 
 // The same Host and revision must be delivered again after Local editing.

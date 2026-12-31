@@ -44,9 +44,32 @@ function messnamed(name,...message){
  const command=prepend.text.slice('prepend '.length);
  for(const d of devices)d.transport[command](...message);
 }
-function make(runtime,record,options={}){graph.enroll(runtime,options);const ui={},out=[],bytes=[];let transport,persisted=Array.from(record);
- const midi={arrayfromargs:a=>Array.from(a),outlet:(p,...a)=>{if(p===0)bytes.push(...a)},Task:function(){this.schedule=()=>{};this.cancel=()=>{}}};vm.createContext(midi);vm.runInContext(fs.readFileSync('whitekeys-midi.js','utf8'),midi);
- const state={arrayfromargs:a=>Array.from(a),notifyclients:()=>{persisted=Array.from(state.getvalueof());},patcher:{getnamed:n=>({message:(...a)=>{(ui[n]||(ui[n]=[])).push(a)}})},outlet:(p,...a)=>{if(Array.isArray(a[0]))a=a[0];if(p===0)midi[a[0]](...a.slice(1));if(p===2){out.push(a);if(transport)transport[a[0]](...a.slice(1));}}};vm.createContext(state);vm.runInContext(fs.readFileSync('whitekeys-state.js','utf8'),state);state.setvalueof(...record);
+function make(runtime,record,options={}){graph.enroll(runtime,options);const ui={},out=[],bytes=[],timers=[];let transport,persisted=Array.from(record);
+ const patcher={getnamed:n=>({message:(...a)=>{(ui[n]||(ui[n]=[])).push(a)}})};
+ function deliver(target,a){
+  if(Array.isArray(a[0]))a=a[0];
+  target[a[0]](...a.slice(1));
+ }
+ function Task(callback){
+  this.schedule=delay=>{this.delay=delay;timers.push(this);};
+  this.cancel=()=>{this.cancelled=true;};
+  this.run=()=>{if(!this.cancelled)callback();};
+ }
+ const midi={arrayfromargs:a=>Array.from(a),Task,outlet:(p,...a)=>{
+  if(p===0)bytes.push(...a);else deliver(keyboard,a);
+ }};
+ const state={arrayfromargs:a=>Array.from(a),patcher,notifyclients(){
+  persisted=Array.from(state.getvalueof());options.onSave?.();
+ },outlet:(p,...a)=>{
+  if(p===0)deliver(midi,a);
+  if(p===1)deliver(keyboard,a);
+  if(p===2){out.push(a);options.onOutput?.(a[0]);if(transport)deliver(transport,a);}
+ }};
+ const keyboard={patcher,box:{rect:[0,0,332,62]},mgraphics:{init(){},redraw(){}},outlet:(p,...a)=>deliver(state,a)};
+ for(const [name,script] of Object.entries({midi,state,keyboard})){
+  vm.createContext(script);vm.runInContext(fs.readFileSync('whitekeys-'+name+'.js','utf8'),script);
+ }
+ keyboard.init();state.setvalueof(...record);
  const LiveAPI=graph.liveAPI(runtime,options,options.observe);
  const model={message(cmd,...a){options.onMessage?.(cmd,...a);state[cmd](...a);}};
  const anchor={message:(cmd,id)=>{if(cmd==='getid'&&!options.deferAnchor)transport.nativeanchor('id',options.anchor??99)}};
@@ -55,7 +78,7 @@ function make(runtime,record,options={}){graph.enroll(runtime,options);const ui=
  vm.createContext(transport);vm.runInContext(fs.readFileSync('whitekeys-sharing.js','utf8'),transport);transport.sharingstate(JSON.stringify({record:Array.from(state.getvalueof()),valid:1}));
 // Simulate the existing pattr @bindto model client: capture only on notification.
  // The initial blob is the previously saved input; this does not model Max disk storage.
- const d={state,transport,ui,out,bytes,midi,saved(){return persisted.slice();},note(){bytes.length=0;midi.note(144,60,90);midi.note(128,60,23);return bytes.slice()}};devices.push(d);return d;
+ const d={state,transport,ui,out,bytes,midi,keyboard,timers,saved(){return persisted.slice();},note(){bytes.length=0;midi.note(144,60,90);midi.note(128,60,23);return bytes.slice()}};devices.push(d);return d;
 }
 // Direct ticks force discovery. Scheduled polls run the adapter's Max Task callback.
 function run(n=5){for(let i=0;i<n;i++)for(const d of devices)d.transport.tick()}
@@ -73,11 +96,14 @@ function reorder(order){graph.nodes[10].devices=order.flatMap(id=>['id',Number(i
 function setupLargeSet(deviceCount=8){
  reset();
  graph.nodes[1].tracks=[];
- const counters={gets:0,scans:0,snapshots:0};
+ const counters={gets:0,scans:0,snapshots:0,notifications:0,sharingstate:0,saves:0};
  function observe(event,handle,property){
   if(event==='get'){counters.gets++;if(property==='tracks')counters.scans++;}
  }
  function onMessage(cmd){if(cmd==='sharingsnapshot')counters.snapshots++;}
+ function onOutput(cmd){if(cmd==='sharingstate')counters.sharingstate++;}
+ function onSave(){counters.saves++;}
+ function deliverNamed(send){counters.notifications++;send();}
  for(let i=0;i<32;i++){
   const parent=100+i;
   graph.container(parent,'Track '+(i+1),1,'tracks');
@@ -88,7 +114,7 @@ function setupLargeSet(deviceCount=8){
   }
   if(i<deviceCount){
    const saved=i===0?record('large-host',1,7):[4,'large-follow-'+i,'set-A','WhiteKeys',0,'set-A','large-host','Track 1',0,2741,'Major',0];
-   make(500+i,saved,{parent,observe,onMessage});
+   make(500+i,saved,{parent,observe,onMessage,onOutput,onSave,deliverNamed});
   }
  }
  for(const d of devices)d.transport.init();
