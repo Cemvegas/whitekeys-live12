@@ -33,3 +33,74 @@ const removed=nativeHandles.filter(h=>h.id===200||(h.id>=2000&&h.id<2064));asser
 console.log('Removed device and all 64 parameter handles released passed');
 context.dispose();const beforeReinit=constructors;context.init();assert.ok(constructors>beforeReinit,'Reinitialization must obtain fresh native handles');
 console.log('Fresh native handles on device reinitialization passed');
+
+// Count work across the complete Set, then repeat over several discovery cycles.
+{
+ const {devices,counters,poll}=require('./sharing-test-fixture.cjs').setupLargeSet();
+ poll(40);
+ for(const rounds of [20,200]){
+  const before={...counters};
+  poll(rounds);
+  const scans=counters.scans-before.scans,gets=counters.gets-before.gets;
+  console.log(JSON.stringify({scenario:'32 tracks, four extra devices each, Host + seven Followers',rounds,scans,gets}));
+  assert.ok(scans>0&&scans<8*rounds/20,'Continue native discovery with fewer full Set scans');
+  assert.ok(gets<2488*rounds/20,'Reduce total native reads for the same Set');
+  for(const d of devices)assert.deepEqual(d.note(),[144,67,90,128,67,23]);
+ }
+}
+
+// A successful native enrollment can precede restoration of the Set anchor.
+{
+ const {make,last,reset}=require('./sharing-test-fixture.cjs');
+ reset();
+ const follower=make(810,[4,'late-follow','set-A','WhiteKeys',0,'set-A','late-host','Piano',2,2741,'Major',0]);
+ follower.transport.init();
+ for(let i=0;i<40;i++)follower.transport.pollOnce();
+ const host=make(811,[4,'late-host','set-A','Local',1,'','','',7,2741,'Major',0],{deferAnchor:true});
+ host.transport.init();
+ follower.transport.pollOnce();
+ assert.equal(last(follower.ui,'source_status'),'Waiting for Host');
+ host.transport.nativeanchor('id',99);
+ host.transport.pollOnce();
+ follower.transport.pollOnce();
+ assert.deepEqual(follower.note(),[144,67,90,128,67,23],'A late Host registers on its first ready poll');
+}
+
+// A device may disappear without dispose(), just after a native pass.
+// Start the Follower one poll later and let it run first on each round.
+{
+ const {make,last,reset,remove,record}=require('./sharing-test-fixture.cjs');
+ reset();
+ const host=make(820,record('gone-host',1,7));
+ const follower=make(821,[4,'gone-follow','set-A','WhiteKeys',0,'set-A','gone-host','Piano',2,2741,'Major',0]);
+ host.transport.init();
+ host.transport.pollOnce();
+ follower.transport.init();
+ for(let i=0;i<19;i++){follower.transport.pollOnce();host.transport.pollOnce();}
+ assert.deepEqual(follower.note(),[144,67,90,128,67,23]);
+ remove(820);
+ for(let i=0;i<20;i++)follower.transport.pollOnce();
+ assert.equal(last(follower.ui,'source_status'),'Waiting for Host','Detect removal within one discovery period');
+ assert.deepEqual(follower.note(),[144,67,90,128,67,23]);
+}
+
+// After an interrupted walk the next healthy adapter must check native
+// membership again before using the old directory for a new registration.
+{
+ const {make,last,reset,record,nativeGraph}=require('./sharing-test-fixture.cjs');
+ reset();
+ const failure={censusError:false};
+ const host=make(830,record('retry-host',1,7),failure);
+ const follower=make(831,[4,'retry-follow','set-A','WhiteKeys',0,'set-A','retry-host','Piano',2,2741,'Major',0]);
+ host.transport.init();follower.transport.init();
+ assert.deepEqual(follower.note(),[144,67,90,128,67,23]);
+ nativeGraph().enroll(832);
+ failure.censusError=true;
+ host.transport.tick();
+ follower.transport.pollOnce();
+ assert.equal(last(follower.ui,'source_status'),'Waiting for Host','A pending enrollment must hold the registration barrier closed');
+ nativeGraph().remove(832);
+ failure.censusError=false;
+ for(let i=0;i<20;i++){host.transport.pollOnce();follower.transport.pollOnce();}
+ assert.match(last(follower.ui,'source_status'),/Following/);
+}

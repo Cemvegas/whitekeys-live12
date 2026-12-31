@@ -160,27 +160,41 @@ function advanceIdentity(table,s){
     return own;
 }
 
-// Keep Host updates at 100 ms, but bound full Set traversal to once per
-// two seconds while idle. Explicit Host actions still verify membership.
-var discoveryCountdown=0;
+// One scheduled native walk serves all adapters in this Set. Each keeps its
+// own deadline, so a missing scanner cannot stop discovery. Explicit actions
+// still inspect the live graph, including the separate identity commit check.
+var discoveryCountdown=0,seenCensus='';
 function scheduledTick(){tick(true);}
 function tick(scheduled){
     try{
         if(!runtime){init();return;}
-        var table=read(),s=table[scope];
-        var discover=scheduled!==true||--discoveryCountdown<=0;
-        // A newly registered peer must never be pruned using an old census.
-        if(!discover&&s)for(var peer in s.entries)if(topology.indexOf(peer)<0){discover=true;break;}
-        if(discover){
-            nativeSeen={};
-            var song=pathApi('live_set'),songId=Number(song.id);
-            if(!songId||scope.split(':')[0]!==String(songId))throw new Error('Set changed');
-            label=location(api(runtime));
-            topology=census(song);
-            pruneNativeApis();
-            discoveryCountdown=20;
+        if(scheduled===true&&(!record||anchor<0))return;
+        var table=read(),s=table[scope],shared=s&&s.discovery;
+        var scan=scheduled!==true||!shared;
+        if(!scan){
+            topology=shared.topology;
+            // Never prune a newly registered peer from an older native result.
+            for(var peer in s.entries)if(topology.indexOf(peer)<0){scan=true;break;}
         }
-        if(!record||anchor<0)return;
+        var newer=shared&&shared.generation!==seenCensus;
+        if(scan||newer||--discoveryCountdown<=0){
+            nativeSeen={};
+            var song=pathApi('live_set'),volume=pathApi('live_set master_track mixer_device volume');
+            if(String(song.id)+':'+String(volume.id)!==scope)throw new Error('Set changed');
+            label=location(api(runtime));
+            if(scan||!newer){
+                topology=census(song);
+                shared={topology:topology,generation:scheduled===true||!shared?uid():shared.generation};
+            }
+            pruneNativeApis();
+            seenCensus=shared.generation;
+            // A peer scheduled before the scanner sees its result one poll
+            // later. Reserve that poll within the existing 20-poll deadline.
+            discoveryCountdown=topology.length>1?19:20;
+        }
+        // The native result already includes a late device even if its anchor
+        // has not restored. Keep the registration barrier closed until then.
+        if(!record||anchor<0){if(s){s.discovery=shared;write(table);}return;}
         if(!s){s={set:foreign?'':(record&&record[2]!=='unresolved'?record[2]:uid()),entries:{},transactions:{}};table[scope]=s;}
         if(!s.set&&!foreign)s.set=record[2]!=='unresolved'?record[2]:uid();
         if(foreign||(record[2]!=='unresolved'&&record[2]!==s.set)){
@@ -188,6 +202,7 @@ function tick(scheduled){
             send('sharingdirectory','[]');send('sharingstatus','Source unavailable - different Set');return;
         }
         if(!nativeReady)return;
+        s.discovery=shared;
         send('sharingcontext',s.set,session,runtime);
         // Registration barrier: every native enrolled device must be registered.
         // Identity allocation separately requires valid collision members.
@@ -217,7 +232,13 @@ function tick(scheduled){
         if(selected)send('sharingsnapshot',JSON.stringify({set:s.set,id:selected.record[1],session:selected.epoch,revision:selected.revision,root:selected.record[8],mask:selected.record[9],name:selected.record[10]}));
 
         automaticIdentity(s);
-    }catch(e){discoveryCountdown=0;send('sharingdirectory','[]');post('WhiteKeys sharing unavailable: '+e.message+'\n');}
+    }catch(e){
+        discoveryCountdown=0;
+        // Retry from the next healthy adapter, never a partial native walk.
+        var retry=read();
+        if(retry[scope]&&retry[scope].discovery){delete retry[scope].discovery;write(retry);}
+        send('sharingdirectory','[]');post('WhiteKeys sharing unavailable: '+e.message+'\n');
+    }
 }
 function dispose(){for(var path in nativeApis){try{nativeApis[path].id=0;}catch(e){}}nativeApis={};nativeSeen={};parameterNames={};lastMessages={};if(poll){poll.cancel();poll=null;}if(scope&&runtime){var table=read();if(table[scope]){delete table[scope].entries[runtime];if(!Object.keys(table[scope].entries).length)delete table[scope];write(table);}}runtime='';nativeReady=false;}
 function notifydeleted(){dispose();}
