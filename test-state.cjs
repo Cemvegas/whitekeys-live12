@@ -1,24 +1,37 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');let assertions=0;
+const {deliver,auditionTask}=require('./max-test-fixture.cjs');
 function load(){let events=[],ui={};const c={arrayfromargs:a=>Array.from(a),outlet:(i,...a)=>events.push([i,...a]),notifyclients:()=>{},patcher:{getnamed:n=>({message:(...a)=>ui[n]=a})}};vm.createContext(c);vm.runInContext(fs.readFileSync(__dirname+'/whitekeys-state.js','utf8'),c);c.events=events;c.uiMessages=ui;return c}
 function eq(a,b){assert.deepStrictEqual(JSON.parse(JSON.stringify(a)),b);assertions++}
 // The approved message seam: real Scale Keyboard -> state -> MIDI scripts.
 // Host facilities (drawing, patcher UI and MIDI outlets) are boundary adapters.
-function integration() {
-    const midiBytes=[],labels={},menus={},views=[],scheduled=[],paintColors=[];
+function integration(view='Edit') {
+    const midiBytes=[],keyboardEvents=[],labels={},menus={},views=[],scheduled=[],paintColors=[];
     let keyboard;
-    const midi={Task:function(callback){this.schedule=()=>scheduled.push(callback);this.cancel=()=>{}},arrayfromargs:a=>Array.from(a),outlet:(port,...a)=>{if(port===0)midiBytes.push(...a);else{if(Array.isArray(a[0]))a=Array.from(a[0]);keyboard[a[0]](...a.slice(1));}}};
+    const midi={Task:auditionTask(scheduled),arrayfromargs:a=>Array.from(a),outlet:(port,...a)=>{
+        if(port===0)midiBytes.push(...a);
+        else deliver(keyboard,a,keyboardEvents);
+    }};
     vm.createContext(midi);vm.runInContext(fs.readFileSync(__dirname+'/whitekeys-midi.js','utf8'),midi);
     const state={arrayfromargs:a=>Array.from(a),notifyclients:()=>{},patcher:{getnamed:n=>({message:(...a)=>{if(a[0]==='set')labels[n]=a[1];if(a[0]==='clear')menus[n]=[];if(a[0]==='append')(menus[n]||(menus[n]=[])).push(a[1])}})},outlet:(port,...a)=>{
-        if(Array.isArray(a[0]))a=Array.from(a[0]);
-        if(port===0)midi[a[0]](...a.slice(1));
-        else if(port===1) {views.push(a);keyboard[a[0]](...a.slice(1));}
+        if(port===0)deliver(midi,a);
+        else if(port===1)deliver(keyboard,a,views);
     }};
     vm.createContext(state);vm.runInContext(fs.readFileSync(__dirname+'/whitekeys-state.js','utf8'),state);
-    keyboard={patcher:state.patcher,box:{rect:[0,0,332,62]},mgraphics:{init:()=>{},redraw:()=>{},set_source_rgba:(...a)=>paintColors.push(a),rectangle_rounded:()=>{},fill:()=>{},set_line_width:()=>{},stroke:()=>{},rectangle:()=>{},select_font_face:()=>{},set_font_size:()=>{},text_measure:()=>[4],move_to:()=>{},show_text:()=>{}},outlet:(port,command,pc)=>state[command](pc)};
+    keyboard={patcher:state.patcher,box:{rect:[0,0,332,62]},mgraphics:{init:()=>{},redraw:()=>{},set_source_rgba:(...a)=>paintColors.push(a),rectangle_rounded:()=>{},fill:()=>{},set_line_width:()=>{},stroke:()=>{},rectangle:()=>{},select_font_face:()=>{},set_font_size:()=>{},text_measure:()=>[4],move_to:()=>{},show_text:()=>{}},outlet:(port,...a)=>deliver(state,a)};
     vm.createContext(keyboard);vm.runInContext(fs.readFileSync(__dirname+'/whitekeys-keyboard.js','utf8'),keyboard);
     state.livescale(0,'Major',1,0,2,4,5,7,9,11);
-    keyboard.viewselect(1); // Editor and output-highlight regressions use Edit.
-    return {state,labels,menus,views,scheduled,midiBytes,paint:()=>{paintColors.length=0;keyboard.paint();return paintColors.filter(c=>c[0]===0.97&&c[1]===0.76&&c[2]===0.41).length},send:(s,n,v)=>midi.note(s,n,v),click:(x,y=53)=>keyboard.onclick(x,y,1,0,0,0,0,0),note:(n)=>{midiBytes.length=0;midi.note(144,n,91);midi.note(128,n,27);return midiBytes.slice()}};
+    keyboard.viewselect(view==='Edit'?1:0);
+    return {state,labels,menus,views,scheduled,midiBytes,keyboardEvents,paint:()=>{paintColors.length=0;keyboard.paint();return paintColors.filter(c=>c[0]===0.97&&c[1]===0.76&&c[2]===0.41).length},send:(s,n,v)=>midi.note(s,n,v),click:(x,y=53)=>keyboard.onclick(x,y,1,0,0,0,0,0),note:(n)=>{midiBytes.length=0;midi.note(144,n,91);midi.note(128,n,27);return midiBytes.slice()}};
+}
+// Play auditions G, then releases the physical E highlight when its timer expires.
+{
+ const play=integration('Play');
+ play.state.livescale(2,'Minor Pentatonic',1,0,3,5,7,10);
+ play.click(119);
+ eq(play.midiBytes,[144,67,96]);
+ play.scheduled[0].run();
+ eq(play.midiBytes,[144,67,96,128,67,0]);
+ eq(play.keyboardEvents.at(-1),['previewend',64,67]);
 }
 // Local editing is immediate; source-controlled editing is read-only.
 let flow=integration();flow.state.followselect(0);flow.click(125);flow.click(100,10);

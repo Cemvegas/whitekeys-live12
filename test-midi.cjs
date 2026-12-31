@@ -1,7 +1,19 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
+const {maxMessage,deliver,auditionTask}=require('./max-test-fixture.cjs');
 const src=fs.readFileSync(__dirname+'/whitekeys-midi.js','utf8');
 let checks=0;
-function make(events){let output=[],tasks=[];let c={Task:function(fn){this.cancelled=false;this.cancel=()=>this.cancelled=true;this.schedule=delay=>{this.delay=delay;tasks.push(this)};this.run=()=>{if(!this.cancelled)fn()};this.runQueued=fn;},outlet:(i,...a)=>{if(i===0)output.push(a[0]);else if(events)events(a.length===1&&Array.isArray(a[0])?a[0]:a)},arrayfromargs:a=>Array.from(a)};vm.createContext(c);vm.runInContext(src,c);c.tasks=tasks;c.output=output;c.feed=a=>a.forEach(b=>c.msg_int(b));c.take=()=>output.splice(0);return c;}
+function make(events){
+ const output=[],tasks=[];
+ const c={Task:auditionTask(tasks),arrayfromargs:a=>Array.from(a),outlet:(i,...a)=>{
+  if(i===0)output.push(a[0]);
+  else if(events)events(maxMessage(a));
+ }};
+ vm.createContext(c);vm.runInContext(src,c);
+ c.tasks=tasks;c.output=output;
+ c.feed=a=>a.forEach(b=>c.msg_int(b));
+ c.take=()=>output.splice(0);
+ return c;
+}
 function eq(a,b){assert.deepStrictEqual(a,b);checks++;}
 const major=[0,2,4,5,7,9,11],minor=[0,2,3,5,7,8,10],white=[0,2,4,5,7,9,11];
 for(let r=0;r<12;r++)for(let ints of [major,minor,[0,2,3,5,7,9,10]])for(let n=0;n<128;n++){
@@ -48,14 +60,13 @@ function instrument(onKeyboardMessage,onPanelSet){
   show_text(text){scene.labels.push({text,size,x:point[0]+this.text_measure(text)[0]/2,y:point[1]})}
  };
  function paint(){scene={fills:[],lines:[],labels:[]};key.paint();return scene}
- function deliver(c,a){c[a[0]](...a.slice(1))}
  const [left,top,width,height]=boxes.keyboard.presentation_rect;
  key={mgraphics:graphics,patcher,box:{rect:[0,0,width,height]},outlet:(i,...a)=>deliver(state,a)};
  vm.createContext(key);vm.runInContext(fs.readFileSync(__dirname+'/'+boxes.keyboard.filename,'utf8'),key);
  midi=make(a=>{if(onKeyboardMessage)onKeyboardMessage(a);deliver(key,a)});
  state={arrayfromargs:a=>Array.from(a),notifyclients(){changes.saved++},patcher,outlet:(i,...a)=>{
   if(i===2){changes.shared++;return}
-  deliver(i===0?midi:key,a.length===1&&Array.isArray(a[0])?a[0]:a)
+  deliver(i===0?midi:key,a)
  }};
  vm.createContext(state);vm.runInContext(fs.readFileSync(__dirname+'/whitekeys-state.js','utf8'),state);
  function hit(x,y,option=0){
@@ -259,9 +270,9 @@ function liveChain() {
  const midi=make(), labels={}, tasks=[], subscriptions=[];
  const values={root_note:[0],scale_name:['Minor'],scale_mode:[1],scale_intervals:minor.slice()};
  let online=true;
- const state={arrayfromargs:a=>Array.from(a),notifyclients:()=>{},patcher:{getnamed:n=>({message:(...a)=>{if(a[0]==='set')labels[n]=a[1]}})},outlet:(i,...args)=>{if(i!==0)return;const a=Array.isArray(args[0])?Array.from(args[0]):args;midi[a[0]](...a.slice(1));}};
+ const state={arrayfromargs:a=>Array.from(a),notifyclients:()=>{},patcher:{getnamed:n=>({message:(...a)=>{if(a[0]==='set')labels[n]=a[1]}})},outlet:(i,...args)=>{if(i===0)deliver(midi,args);}};
  vm.createContext(state);vm.runInContext(fs.readFileSync(__dirname+'/whitekeys-state.js','utf8'),state);
- const api={post:()=>{},outlet:(i,...args)=>{if(i!==0)return;const a=Array.isArray(args[0])?Array.from(args[0]):args;state[a[0]](...a.slice(1));},Task:function(fn){this.cancel=()=>this.scheduled=false;this.schedule=delay=>{this.delay=delay;this.scheduled=true};this.run=()=>{if(this.scheduled){this.scheduled=false;fn()}};tasks.push(this);},LiveAPI:function(callback,path){assert.strictEqual(path,'live_set');let id=online?1:0;Object.defineProperty(this,'id',{get:()=>id,set:v=>{id=v;if(callback)callback(['id',v]);}});this.get=p=>{if(!online)throw Error('connection lost');return values[p].slice()};Object.defineProperty(this,'property',{get:()=>this.prop,set:p=>{this.prop=p;}});this.callback=callback;subscriptions.push(this);}};
+ const api={post:()=>{},outlet:(i,...args)=>{if(i===0)deliver(state,args);},Task:function(fn){this.cancel=()=>this.scheduled=false;this.schedule=delay=>{this.delay=delay;this.scheduled=true};this.run=()=>{if(this.scheduled){this.scheduled=false;fn()}};tasks.push(this);},LiveAPI:function(callback,path){assert.strictEqual(path,'live_set');let id=online?1:0;Object.defineProperty(this,'id',{get:()=>id,set:v=>{id=v;if(callback)callback(['id',v]);}});this.get=p=>{if(!online)throw Error('connection lost');return values[p].slice()};Object.defineProperty(this,'property',{get:()=>this.prop,set:p=>{this.prop=p;}});this.callback=callback;subscriptions.push(this);}};
  vm.createContext(api);vm.runInContext(fs.readFileSync(__dirname+'/whitekeys-api.js','utf8'),api);
  return {api,state,midi,labels,values,tasks,subscriptions,setOnline:v=>online=v,flush:delay=>tasks.filter(t=>t.scheduled&&t.delay===delay).slice().forEach(t=>t.run()),change:()=>subscriptions.filter(s=>s.property).forEach(s=>s.callback(['root_note',values.root_note[0]]))};
 }

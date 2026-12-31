@@ -20,7 +20,7 @@
 | Device wiring and AMXD container | [editable patch](../WhiteKeys%20Live%2012.maxpat), [builder](../build-amxd.py), [packager](../package-development.py) | `python3 package-development.py --check`, `python3 test-packaging.py` |
 | Navigation and domain documents | [navigation check](../check-navigation.py) | `python3 check-navigation.py`, `python3 test-navigation.py` |
 
-[sharing-test-fixture.cjs](../sharing-test-fixture.cjs) is the shared adapter/model/MIDI test harness. Keep tests beside source for relative fixtures. List each root `test-*.cjs` and `test-*.py` file in this table.
+[max-test-fixture.cjs](../max-test-fixture.cjs) simulates Max outlet messages and Audition timers. [sharing-test-fixture.cjs](../sharing-test-fixture.cjs) is the shared adapter/model/MIDI test harness. Keep tests beside source for relative fixtures. List each root `test-*.cjs` and `test-*.py` file in this table.
 
 ## Current contracts
 

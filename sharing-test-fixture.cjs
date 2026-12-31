@@ -1,5 +1,6 @@
 // Live boundary substitute exercises production scripts, not actual Live persistence.
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
+const {deliver,auditionTask}=require('./max-test-fixture.cjs');
 const patch=JSON.parse(fs.readFileSync('WhiteKeys Live 12.maxpat','utf8')).patcher;
 const marker=patch.boxes.find(b=>b.box.id==='enrollment').box;
 const markerAutomatable=marker.parameter_enable===1&&marker.saved_attribute_attributes.valueof.parameter_invisible===0;
@@ -46,16 +47,7 @@ function messnamed(name,...message){
 }
 function make(runtime,record,options={}){graph.enroll(runtime,options);const ui={},out=[],bytes=[],timers=[];let transport,persisted=Array.from(record);
  const patcher={getnamed:n=>({message:(...a)=>{(ui[n]||(ui[n]=[])).push(a)}})};
- function deliver(target,a){
-  if(Array.isArray(a[0]))a=a[0];
-  target[a[0]](...a.slice(1));
- }
- function Task(callback){
-  this.schedule=delay=>{this.delay=delay;timers.push(this);};
-  this.cancel=()=>{this.cancelled=true;};
-  this.run=()=>{if(!this.cancelled)callback();};
- }
- const midi={arrayfromargs:a=>Array.from(a),Task,outlet:(p,...a)=>{
+ const midi={arrayfromargs:a=>Array.from(a),Task:auditionTask(timers),outlet:(p,...a)=>{
   if(p===0)bytes.push(...a);else deliver(keyboard,a);
  }};
  const state={arrayfromargs:a=>Array.from(a),patcher,notifyclients(){

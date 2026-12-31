@@ -17,7 +17,8 @@ ROOT = Path(__file__).resolve().parent
 DEVICE = 'WhiteKeys Live 12.amxd'
 JS = {'whitekeys-api.js', 'whitekeys-midi.js', 'whitekeys-state.js', 'whitekeys-keyboard.js', 'whitekeys-sharing.js'}
 REQUIRED = JS | {'WhiteKeys Live 12.maxpat', DEVICE,
-                 'test-midi.cjs', 'test-state.cjs', 'test-sharing.cjs', 'test-sharing-adapter.cjs', 'test-sharing-performance.cjs', 'test-auto-identity.cjs', 'sharing-test-fixture.cjs', 'test-ui.cjs', 'test-persistence.py', 'build-amxd.py',
+                 'test-midi.cjs', 'test-state.cjs', 'test-sharing.cjs', 'test-sharing-adapter.cjs', 'test-sharing-performance.cjs', 'test-auto-identity.cjs', 'test-ui.cjs', 'test-persistence.py', 'build-amxd.py',
+                 'max-test-fixture.cjs', 'sharing-test-fixture.cjs',
                  'package-development.py', 'check.py', 'test-packaging.py', 'PROJECT-LAYOUT.md', 'AGENTS.md', 'KURULUM-VE-TEST.md', 'HOST-SONUC-FORMU.md',
                  'docs/production-sharing.md', 'docs/specs/automatic-identity-resolution.md',
                  'docs/performance-diagnosis/README.md'}
